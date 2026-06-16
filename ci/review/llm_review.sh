@@ -122,6 +122,19 @@ DU FÜHRST KEINEN CODE AUS und siehst NUR den Diff, nicht die ganzen Dateien:
 Keine Findings -> "comments": [].
 PROMPT
 
+# Why: the documented coding doctrine lives in review-guidelines.md next to this
+# script. Append it to the instruction so EVERY engine actually grades against it
+# (claude/agy read PROMPT_FILE, opencode reads INSTRUCTION directly) instead of it
+# being docs the run never sees. Override via REVIEW_GUIDELINES_FILE; a missing
+# file is non-fatal — the inline severity rules above still apply.
+GUIDELINES_FILE="${REVIEW_GUIDELINES_FILE:-$(dirname "${BASH_SOURCE[0]}")/review-guidelines.md}"
+if [ -s "${GUIDELINES_FILE}" ]; then
+  INSTRUCTION="${INSTRUCTION}
+
+--- CODING-GRUNDSÄTZE (bewerte den Diff GEGEN diese; ein Verstoß ist ein Finding) ---
+$(cat "${GUIDELINES_FILE}")"
+fi
+
 PROMPT_FILE="${WORKDIR}/prompt.txt"
 { printf '%s\n\n--- UNIFIED DIFF ---\n' "${INSTRUCTION}"; cat "${DIFF_FILE}"; } > "${PROMPT_FILE}"
 
@@ -213,10 +226,16 @@ run_agy() {
   local agy="${AGY_BIN:-/home/auctor/.local/bin/agy}"
   [ -x "${agy}" ] || die "agy nicht gefunden: ${agy} (Binary + ~/.gemini/antigravity-cli auf dem Runner provisionieren)."
   log "agy -p (single-shot, sandbox, login=runner)"
-  timeout "${WALL}" "${agy}" -p --sandbox --print-timeout "${AGY_PRINT_TIMEOUT:-540s}" \
-      < "${PROMPT_FILE}" \
-      > "${RAW_OUT}" 2>/dev/null \
-      || die "agy exit $? (timeout/crash) — fail-loud, kein stilles Review."
+  # stderr NICHT verschlucken (das frühere 2>/dev/null verbarg den Crash-Grund) ->
+  # in WORKDIR loggen und bei Fehler laut ausgeben (wie run_opencode).
+  if ! timeout "${WALL}" "${agy}" -p --sandbox --print-timeout "${AGY_PRINT_TIMEOUT:-540s}" \
+        < "${PROMPT_FILE}" \
+        > "${RAW_OUT}" 2>"${WORKDIR}/agy.stderr"; then
+    rc=$?
+    echo "[review:agy] agy exit ${rc} — stderr:" >&2
+    tail -30 "${WORKDIR}/agy.stderr" >&2
+    die "agy exit ${rc} (timeout/crash) — fail-loud, kein stilles Review."
+  fi
 }
 
 case "${ENGINE}" in
