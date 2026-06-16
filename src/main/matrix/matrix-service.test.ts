@@ -7,70 +7,71 @@ import type { GlobalSettings } from '../../shared/types'
 import type { InboundMatrixMessage } from './types'
 
 // Reuses the same FakeClient strategy as client.test.ts so the service test
-// exercises the real OrcaMatrixClient against a fake SDK.
-type TimelineListener = (...args: unknown[]) => void
+// exercises the real OrcaMatrixClient against a fake matrix-bot-sdk.
+type RoomMessageListener = (roomId: string, event: Record<string, unknown>) => void
 
 let lastFakeClient: FakeClient | null = null
 let nextStartError: Error | null = null
 
+class FakeCrypto {
+  async prepare(): Promise<void> {}
+}
+
 class FakeClient {
-  opts: Record<string, unknown>
-  timelineListeners: TimelineListener[] = []
+  args: unknown[]
+  crypto = new FakeCrypto()
+  listeners = new Map<string, RoomMessageListener[]>()
   stopped = false
   startShouldThrow: Error | null = null
-  sendMessageMock = vi.fn(async (_roomId: string, _content: unknown) => ({ event_id: '$sent' }))
+  sendMessageMock = vi.fn(async (_roomId: string, _content: unknown) => '$sent')
 
-  constructor(opts: Record<string, unknown>) {
-    this.opts = opts
+  constructor(...args: unknown[]) {
+    this.args = args
     if (nextStartError) {
       this.startShouldThrow = nextStartError
       nextStartError = null
     }
   }
 
-  getUserId(): string {
-    return this.opts.userId as string
+  async getUserId(): Promise<string> {
+    return '@orca:server'
   }
-  on(_e: string, l: TimelineListener): this {
-    this.timelineListeners.push(l)
+  on(e: string, l: RoomMessageListener): this {
+    const list = this.listeners.get(e) ?? []
+    list.push(l)
+    this.listeners.set(e, list)
     return this
   }
   removeAllListeners(): this {
     return this
   }
-  async initRustCrypto(): Promise<void> {}
-  async startClient(): Promise<void> {
+  async joinRoom(roomId: string): Promise<string> {
+    return roomId
+  }
+  async start(): Promise<void> {
     if (this.startShouldThrow) {
       throw this.startShouldThrow
     }
   }
-  stopClient(): void {
+  stop(): void {
     this.stopped = true
   }
-  async sendMessage(roomId: string, content: unknown): Promise<{ event_id: string }> {
+  async sendMessage(roomId: string, content: unknown): Promise<string> {
     return this.sendMessageMock(roomId, content)
   }
-  async whoami(): Promise<{ user_id: string }> {
-    return { user_id: this.opts.userId as string }
-  }
-  async getProfileInfo(): Promise<{ displayname?: string }> {
+  async getUserProfile(): Promise<{ displayname?: string }> {
     return { displayname: 'Orca' }
   }
-  async decryptEventIfNeeded(): Promise<void> {}
 
-  emitTimeline(content: Record<string, unknown>, roomId: string): void {
+  emitMessage(content: Record<string, unknown>, roomId: string): void {
     const event = {
-      getRoomId: () => roomId,
-      getType: () => 'm.room.message',
-      getSender: () => '@user:server',
-      getId: () => '$evt',
-      getTs: () => 5,
-      isEncrypted: () => false,
-      isDecryptionFailure: () => false,
-      getContent: <T>() => content as T
+      event_id: '$evt',
+      sender: '@user:server',
+      origin_server_ts: 5,
+      content
     }
-    for (const l of this.timelineListeners) {
-      l(event, undefined, false, false, { liveEvent: true })
+    for (const l of this.listeners.get('room.message') ?? []) {
+      l(roomId, event)
     }
   }
 }
@@ -93,15 +94,23 @@ async function loadServiceModule() {
     const actual = await vi.importActual<typeof Os>('os')
     return { ...actual, homedir: () => tempHome }
   })
-  vi.doMock('matrix-js-sdk', () => ({
-    createClient: (opts: Record<string, unknown>) => {
-      lastFakeClient = new FakeClient(opts)
-      return lastFakeClient
+  vi.doMock('matrix-bot-sdk', () => ({
+    MatrixClient: class {
+      constructor(...args: unknown[]) {
+        lastFakeClient = new FakeClient(...args)
+        return lastFakeClient
+      }
     },
-    RoomEvent: { Timeline: 'Room.timeline' },
-    MatrixEventEvent: { Decrypted: 'Event.decrypted' },
-    MsgType: { Text: 'm.text' },
-    EventType: { RoomMessage: 'm.room.message' }
+    SimpleFsStorageProvider: class {
+      constructor(public file: string) {}
+    },
+    RustSdkCryptoStorageProvider: class {
+      constructor(
+        public dir: string,
+        public storeType: number
+      ) {}
+    },
+    RustSdkCryptoStoreType: { Sqlite: 0 }
   }))
   return import('./matrix-service')
 }
@@ -181,12 +190,12 @@ describe('MatrixService', () => {
     const unsubA = service.onInbound((m) => a.push(m))
     service.onInbound((m) => b.push(m))
 
-    lastFakeClient?.emitTimeline({ msgtype: 'm.text', body: 'first' }, '!room:server')
+    lastFakeClient?.emitMessage({ msgtype: 'm.text', body: 'first' }, '!room:server')
     expect(a).toHaveLength(1)
     expect(b).toHaveLength(1)
 
     unsubA()
-    lastFakeClient?.emitTimeline({ msgtype: 'm.text', body: 'second' }, '!room:server')
+    lastFakeClient?.emitMessage({ msgtype: 'm.text', body: 'second' }, '!room:server')
     expect(a).toHaveLength(1)
     expect(b).toHaveLength(2)
   })

@@ -5,54 +5,58 @@ import { join } from 'path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboundMatrixMessage } from './types'
 
-// ── Fake matrix-js-sdk client ────────────────────────────────────────────
-// Captures listeners and calls so the test can drive timeline events and assert
-// send/stop wiring without a real homeserver.
-type TimelineListener = (...args: unknown[]) => void
+// ── Fake matrix-bot-sdk client ───────────────────────────────────────────
+// Captures listeners and calls so the test can drive 'room.message' events and
+// assert send/stop wiring without a real homeserver or the native crypto binary.
+type RoomMessageListener = (roomId: string, event: RawEvent) => void
 
-type FakeEvent = {
-  getRoomId: () => string | undefined
-  getType: () => string
-  getSender: () => string | undefined
-  getId: () => string | undefined
-  getTs: () => number
-  isEncrypted: () => boolean
-  isDecryptionFailure: () => boolean
-  getContent: <T>() => T
+type RawEvent = {
+  event_id?: string
+  sender?: string
+  origin_server_ts?: number
+  content?: Record<string, unknown>
 }
 
 let lastFakeClient: FakeClient | null = null
-let createClientOpts: Record<string, unknown> | null = null
-// When set, the next FakeClient.startClient() rejects with this error.
+let constructorArgs: unknown[] | null = null
+// When set, the next FakeClient.start() rejects with this error.
 let nextStartError: Error | null = null
+let cryptoPrepareArgs: unknown = undefined
+let joinedRoom: string | null = null
+
+class FakeCrypto {
+  async prepare(roomIds: string[]): Promise<void> {
+    cryptoPrepareArgs = roomIds
+  }
+}
 
 class FakeClient {
-  opts: Record<string, unknown>
-  timelineListeners: TimelineListener[] = []
+  args: unknown[]
+  crypto = new FakeCrypto()
+  listeners = new Map<string, RoomMessageListener[]>()
   started = false
   stopped = false
-  initRustCryptoArgs: unknown = undefined
-  sendMessageMock = vi.fn(async (_roomId: string, _content: unknown) => ({
-    event_id: '$sent:server'
-  }))
-  whoamiMock = vi.fn(async () => ({ user_id: '@orca:server' }))
-  profileMock = vi.fn(async () => ({ displayname: 'Orca Relay' }))
   startShouldThrow: Error | null = null
+  sendMessageMock = vi.fn(async (_roomId: string, _content: unknown) => '$sent:server')
+  userIdMock = vi.fn(async () => '@orca:server')
+  profileMock = vi.fn(async () => ({ displayname: 'Orca Relay' }))
 
-  constructor(opts: Record<string, unknown>) {
-    this.opts = opts
+  constructor(...args: unknown[]) {
+    this.args = args
     if (nextStartError) {
       this.startShouldThrow = nextStartError
       nextStartError = null
     }
   }
 
-  getUserId(): string {
-    return this.opts.userId as string
+  async getUserId(): Promise<string> {
+    return this.userIdMock()
   }
 
-  on(_event: string, listener: TimelineListener): this {
-    this.timelineListeners.push(listener)
+  on(event: string, listener: RoomMessageListener): this {
+    const list = this.listeners.get(event) ?? []
+    list.push(listener)
+    this.listeners.set(event, list)
     return this
   }
 
@@ -60,66 +64,56 @@ class FakeClient {
     return this
   }
 
-  async initRustCrypto(args: unknown): Promise<void> {
-    this.initRustCryptoArgs = args
+  async joinRoom(roomId: string): Promise<string> {
+    joinedRoom = roomId
+    return roomId
   }
 
-  async startClient(): Promise<void> {
+  async start(): Promise<void> {
     if (this.startShouldThrow) {
       throw this.startShouldThrow
     }
     this.started = true
   }
 
-  stopClient(): void {
+  stop(): void {
     this.stopped = true
   }
 
-  async sendMessage(roomId: string, content: unknown): Promise<{ event_id: string }> {
+  async sendMessage(roomId: string, content: unknown): Promise<string> {
     return this.sendMessageMock(roomId, content)
   }
 
-  async whoami(): Promise<{ user_id: string }> {
-    return this.whoamiMock()
-  }
-
-  async getProfileInfo(): Promise<{ displayname?: string }> {
+  async getUserProfile(): Promise<{ displayname?: string }> {
     return this.profileMock()
   }
 
-  async decryptEventIfNeeded(): Promise<void> {}
-
-  emitTimeline(event: FakeEvent, opts: { live?: boolean; removed?: boolean } = {}): void {
-    const data = { liveEvent: opts.live ?? true }
-    for (const listener of this.timelineListeners) {
-      listener(event, undefined, false, opts.removed ?? false, data)
+  emitMessage(roomId: string, event: RawEvent): void {
+    for (const listener of this.listeners.get('room.message') ?? []) {
+      listener(roomId, event)
     }
   }
 }
 
 let tempHome = ''
 
-function makeEvent(
-  overrides: Partial<FakeEvent> & { content?: Record<string, unknown> }
-): FakeEvent {
-  const content = overrides.content ?? { msgtype: 'm.text', body: 'hello' }
+function makeEvent(overrides: Partial<RawEvent> = {}): RawEvent {
   return {
-    getRoomId: overrides.getRoomId ?? (() => '!room:server'),
-    getType: overrides.getType ?? (() => 'm.room.message'),
-    getSender: overrides.getSender ?? (() => '@someone:server'),
-    getId: overrides.getId ?? (() => '$evt:server'),
-    getTs: overrides.getTs ?? (() => 1000),
-    isEncrypted: overrides.isEncrypted ?? (() => false),
-    isDecryptionFailure: overrides.isDecryptionFailure ?? (() => false),
-    getContent: <T>() => content as T
+    event_id: '$evt:server',
+    sender: '@someone:server',
+    origin_server_ts: 1000,
+    content: { msgtype: 'm.text', body: 'hello' },
+    ...overrides
   }
 }
 
 async function loadClientModule() {
   vi.resetModules()
-  createClientOpts = null
+  constructorArgs = null
   lastFakeClient = null
   nextStartError = null
+  cryptoPrepareArgs = undefined
+  joinedRoom = null
   vi.doMock('electron', () => ({
     net: { fetch: vi.fn() },
     safeStorage: {
@@ -132,16 +126,24 @@ async function loadClientModule() {
     const actual = await vi.importActual<typeof Os>('os')
     return { ...actual, homedir: () => tempHome }
   })
-  vi.doMock('matrix-js-sdk', () => ({
-    createClient: (opts: Record<string, unknown>) => {
-      createClientOpts = opts
-      lastFakeClient = new FakeClient(opts)
-      return lastFakeClient
+  vi.doMock('matrix-bot-sdk', () => ({
+    MatrixClient: class {
+      constructor(...args: unknown[]) {
+        constructorArgs = args
+        lastFakeClient = new FakeClient(...args)
+        return lastFakeClient
+      }
     },
-    RoomEvent: { Timeline: 'Room.timeline' },
-    MatrixEventEvent: { Decrypted: 'Event.decrypted' },
-    MsgType: { Text: 'm.text' },
-    EventType: { RoomMessage: 'm.room.message' }
+    SimpleFsStorageProvider: class {
+      constructor(public file: string) {}
+    },
+    RustSdkCryptoStorageProvider: class {
+      constructor(
+        public dir: string,
+        public storeType: number
+      ) {}
+    },
+    RustSdkCryptoStoreType: { Sqlite: 0 }
   }))
   return import('./client')
 }
@@ -154,32 +156,27 @@ beforeEach(() => {
 const config = { homeserver: 'https://hs.server', userId: '@orca:server', roomId: '!room:server' }
 
 describe('OrcaMatrixClient', () => {
-  it('starts: createClient with token+deviceId, rust crypto, sync loop', async () => {
+  it('starts: constructs client with homeserver+token, prepares crypto, joins, syncs', async () => {
     const { OrcaMatrixClient } = await loadClientModule()
     const client = new OrcaMatrixClient(config, 'syt_token')
     await client.start(() => {})
 
-    expect(createClientOpts).toMatchObject({
-      baseUrl: 'https://hs.server',
-      userId: '@orca:server',
-      accessToken: 'syt_token'
-    })
-    expect(typeof (createClientOpts as Record<string, unknown>).deviceId).toBe('string')
-    expect(lastFakeClient?.initRustCryptoArgs).toEqual({ useIndexedDB: false })
+    // constructor(homeserverUrl, accessToken, storage, cryptoStore)
+    expect(constructorArgs?.[0]).toBe('https://hs.server')
+    expect(constructorArgs?.[1]).toBe('syt_token')
+    expect(cryptoPrepareArgs).toEqual(['!room:server'])
+    expect(joinedRoom).toBe('!room:server')
     expect(lastFakeClient?.started).toBe(true)
     expect(client.isRunning()).toBe(true)
   })
 
-  it('reuses the persisted device id across restarts', async () => {
+  it('derives device/user identity from the token (no minted device id)', async () => {
     const { OrcaMatrixClient } = await loadClientModule()
-    const first = new OrcaMatrixClient(config, 'syt_token')
-    await first.start(() => {})
-    const firstDeviceId = (createClientOpts as Record<string, unknown>).deviceId
-    await first.stop()
-
-    const second = new OrcaMatrixClient(config, 'syt_token')
-    await second.start(() => {})
-    expect((createClientOpts as Record<string, unknown>).deviceId).toBe(firstDeviceId)
+    const client = new OrcaMatrixClient(config, 'syt_token')
+    await client.start(() => {})
+    // Identity comes from whoami; nothing in the constructor args names a device.
+    expect(lastFakeClient?.userIdMock).toHaveBeenCalled()
+    expect(JSON.stringify(constructorArgs)).not.toContain('device')
   })
 
   it('routes a live room message to onInbound', async () => {
@@ -188,7 +185,10 @@ describe('OrcaMatrixClient', () => {
     const client = new OrcaMatrixClient(config, 'syt_token')
     await client.start((m) => received.push(m))
 
-    lastFakeClient?.emitTimeline(makeEvent({ content: { msgtype: 'm.text', body: 'hi orca' } }))
+    lastFakeClient?.emitMessage(
+      '!room:server',
+      makeEvent({ content: { msgtype: 'm.text', body: 'hi orca' } })
+    )
     expect(received).toHaveLength(1)
     expect(received[0]).toMatchObject({
       eventId: '$evt:server',
@@ -205,7 +205,8 @@ describe('OrcaMatrixClient', () => {
     const client = new OrcaMatrixClient(config, 'syt_token')
     await client.start((m) => received.push(m))
 
-    lastFakeClient?.emitTimeline(
+    lastFakeClient?.emitMessage(
+      '!room:server',
       makeEvent({
         content: {
           msgtype: 'm.text',
@@ -222,31 +223,16 @@ describe('OrcaMatrixClient', () => {
     })
   })
 
-  it('ignores own echoes, other rooms, non-live, and non-message events', async () => {
+  it('ignores own echoes and other rooms', async () => {
     const { OrcaMatrixClient } = await loadClientModule()
     const received: InboundMatrixMessage[] = []
     const client = new OrcaMatrixClient(config, 'syt_token')
     await client.start((m) => received.push(m))
 
-    lastFakeClient?.emitTimeline(makeEvent({ getSender: () => '@orca:server' }))
-    lastFakeClient?.emitTimeline(makeEvent({ getRoomId: () => '!other:server' }))
-    lastFakeClient?.emitTimeline(makeEvent({}), { live: false })
-    lastFakeClient?.emitTimeline(makeEvent({}), { removed: true })
-    lastFakeClient?.emitTimeline(makeEvent({ getType: () => 'm.reaction' }))
-    expect(received).toHaveLength(0)
-  })
-
-  it('skips encrypted events that fail to decrypt', async () => {
-    const { OrcaMatrixClient } = await loadClientModule()
-    const received: InboundMatrixMessage[] = []
-    const client = new OrcaMatrixClient(config, 'syt_token')
-    await client.start((m) => received.push(m))
-
-    lastFakeClient?.emitTimeline(
-      makeEvent({ isEncrypted: () => true, isDecryptionFailure: () => true })
-    )
-    // Allow the async decrypt path to settle.
-    await new Promise((r) => setTimeout(r, 0))
+    // Own echo: sender equals the relay's whoami user id.
+    lastFakeClient?.emitMessage('!room:server', makeEvent({ sender: '@orca:server' }))
+    // Other room: filtered by roomId before dispatch.
+    lastFakeClient?.emitMessage('!other:server', makeEvent({}))
     expect(received).toHaveLength(0)
   })
 
