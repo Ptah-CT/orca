@@ -25,6 +25,10 @@ type InboundListener = (message: InboundMatrixMessage) => void
 class MatrixService {
   private client: OrcaMatrixClient | null = null
   private activeConfig: MatrixConfig | null = null
+  // The config last seen from settings, cached regardless of token presence so a
+  // first-time connect() (token arrives before any client has started, hence
+  // activeConfig is still null) can start against it.
+  private desiredConfig: MatrixConfig | null = null
   private enabled = false
   private lastError: string | null = null
   private viewer: MatrixViewer | null = null
@@ -135,6 +139,7 @@ class MatrixService {
     const enabled = settings.matrixEnabled === true
     const config = this.configFromSettings(settings)
     this.enabled = enabled
+    this.desiredConfig = config
 
     void this.enqueue(async () => {
       if (!enabled || !config || !hasMatrixToken()) {
@@ -166,7 +171,7 @@ class MatrixService {
   // outcome so the renderer can show success/failure in-band.
   async connect(token: string): Promise<{ ok: boolean; error?: string }> {
     storeMatrixToken(token)
-    const config = this.activeConfig
+    const config = this.desiredConfig
     if (!this.enabled || !config) {
       // No usable config yet — store the token and let a later configure() start.
       return {
