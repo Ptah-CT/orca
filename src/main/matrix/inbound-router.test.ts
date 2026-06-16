@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InboundMatrixMessage } from './types'
+
+const sendToRoom = vi.fn(async () => ({ ok: true as const, eventId: '$reply' }))
+const paneKeyForHandle = vi.fn<(handle: string) => string | null>()
+
+vi.mock('./matrix-service', () => ({
+  getMatrixService: () => ({ sendToRoom, onInbound: vi.fn() })
+}))
+vi.mock('./session-handle-registry', () => ({
+  paneKeyForHandle: (handle: string) => paneKeyForHandle(handle)
+}))
+
+import { routeInbound, type RuntimeDelivery } from './inbound-router'
+
+function inbound(body: string): InboundMatrixMessage {
+  return { eventId: '$evt', roomId: '!room', sender: '@user:hs', body, ts: 0 }
+}
+
+function makeRuntime(overrides: Partial<RuntimeDelivery> = {}): RuntimeDelivery {
+  return {
+    getAgentStatusTerminalHandleForPaneKey: vi.fn(() => 'term-1'),
+    sendTerminal: vi.fn(async () => undefined),
+    ...overrides
+  }
+}
+
+describe('routeInbound', () => {
+  beforeEach(() => {
+    sendToRoom.mockClear()
+    paneKeyForHandle.mockReset()
+  })
+
+  it('ignores unaddressed messages', async () => {
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('just chatting in the room'))
+    expect(runtime.sendTerminal).not.toHaveBeenCalled()
+    expect(sendToRoom).not.toHaveBeenCalled()
+  })
+
+  it('replies loudly when the handle is unknown', async () => {
+    paneKeyForHandle.mockReturnValue(null)
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('@ghost do the thing'))
+    expect(runtime.sendTerminal).not.toHaveBeenCalled()
+    expect(sendToRoom).toHaveBeenCalledWith(expect.stringContaining('not a known Orca session'), {
+      inReplyTo: '$evt'
+    })
+  })
+
+  it('replies loudly when the session is no longer active', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime({ getAgentStatusTerminalHandleForPaneKey: vi.fn(() => undefined) })
+    await routeInbound(runtime, inbound('@a3f9 hello'))
+    expect(sendToRoom).toHaveBeenCalledWith(expect.stringContaining('no longer an active'), {
+      inReplyTo: '$evt'
+    })
+  })
+
+  it('delivers the message body (without the handle) to the live session', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('@a3f9 run the tests'))
+    expect(runtime.sendTerminal).toHaveBeenCalledWith('term-1', {
+      text: 'run the tests',
+      enter: true
+    })
+    expect(sendToRoom).not.toHaveBeenCalled()
+  })
+
+  it('does not deliver an empty body', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('@a3f9    '))
+    expect(runtime.sendTerminal).not.toHaveBeenCalled()
+  })
+
+  it('replies loudly when delivery throws', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime({
+      sendTerminal: vi.fn(async () => {
+        throw new Error('terminal_not_writable')
+      })
+    })
+    await routeInbound(runtime, inbound('@a3f9 hello'))
+    expect(sendToRoom).toHaveBeenCalledWith(expect.stringContaining('Failed to deliver'), {
+      inReplyTo: '$evt'
+    })
+  })
+})
