@@ -116,7 +116,15 @@ export async function listIssues(
   await acquire()
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
-    const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
+    // Why: `@me` resolves to the authenticated user via scope; a concrete
+    // username (assignee auto-start watcher) filters server-side via
+    // assignee_username so only matching issues come back.
+    const scopeParam =
+      assignee === '@me'
+        ? '&scope=assigned_to_me'
+        : assignee
+          ? `&assignee_username=${encodeURIComponent(assignee)}`
+          : ''
     const { stdout } = await glabExecFileAsync(
       [
         'api',
@@ -222,7 +230,14 @@ export async function updateIssue(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const projectRef =
     projectRefOverride ??
-    (await resolveIssueSource(repoPath, preference, await getGlabKnownHosts(connectionId), connectionId)).source
+    (
+      await resolveIssueSource(
+        repoPath,
+        preference,
+        await getGlabKnownHosts(connectionId),
+        connectionId
+      )
+    ).source
   if (!projectRef) {
     return {
       ok: false,
@@ -347,7 +362,14 @@ export async function addIssueComment(
 ): Promise<GitLabCommentResult> {
   const projectRef =
     projectRefOverride ??
-    (await resolveIssueSource(repoPath, preference, await getGlabKnownHosts(connectionId), connectionId)).source
+    (
+      await resolveIssueSource(
+        repoPath,
+        preference,
+        await getGlabKnownHosts(connectionId),
+        connectionId
+      )
+    ).source
   if (!projectRef) {
     return {
       ok: false,
