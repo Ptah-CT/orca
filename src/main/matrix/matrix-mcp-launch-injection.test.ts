@@ -37,6 +37,10 @@ describe('injectMatrixMcpIntoClaudeLaunch (matrixEnabled=true path)', () => {
 
     expect(result.command).toMatch(/^claude --mcp-config /)
     expect(result.command).toContain('.orca')
+    // Awareness: the Orca-session system prompt is appended so the agent reliably
+    // knows it can ask the operator rather than guessing.
+    expect(result.command).toContain('--append-system-prompt')
+    expect(result.command).toContain('orca_ask_operator')
     expect(result.env).toEqual({ ORCA_SESSION_ACTIVE: 'true' })
   })
 
@@ -61,8 +65,9 @@ describe('injectMatrixMcpIntoClaudeLaunch (matrixEnabled=true path)', () => {
       shell: 'posix',
       spawnEnv: {}
     })
-    // posix quoting wraps the path in single quotes.
-    expect(result.command).toMatch(/--mcp-config '.*orca-matrix\.json'$/)
+    // posix quoting wraps the path in single quotes; the system-prompt flag now
+    // follows it, so the config path is no longer at end-of-string.
+    expect(result.command).toMatch(/--mcp-config '.*orca-matrix\.json'/)
   })
 })
 
