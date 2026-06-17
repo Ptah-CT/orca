@@ -102,12 +102,15 @@ export function HermesInstanceDialog({
 
   const saveDraft = (): void => {
     const connectionId = normalizeHermesInstanceConnectionId(draft.connectionId)
+    const cliPath = draft.cliPath?.trim() ?? ''
     const next: HermesInstance = {
       id: draft.id,
       name: draft.name.trim(),
       home: draft.home.trim(),
-      // Why: omit the field when local so the saved row stays identical to a
-      // pre-issue-9 instance (matches normalizeHermesInstances serialization).
+      // Why: omit cliPath/connectionId when empty so the saved row stays
+      // identical to a pre-issue-9/-12 instance (matches normalizeHermesInstances
+      // serialization).
+      ...(cliPath ? { cliPath } : {}),
       ...(connectionId ? { connectionId } : {})
     }
     if (!next.name) {
@@ -185,6 +188,33 @@ export function HermesInstanceDialog({
               )}
               className="font-mono text-xs"
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="hermes-instance-cli-path">
+              {translate(
+                'auto.components.hermes.instances.HermesInstanceDialog.cliPathLabel',
+                'CLI path'
+              )}
+            </Label>
+            <Input
+              id="hermes-instance-cli-path"
+              value={draft.cliPath ?? ''}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, cliPath: event.target.value }))
+              }
+              placeholder={translate(
+                'auto.components.hermes.instances.HermesInstanceDialog.cliPathPlaceholder',
+                'hermes (leave empty to use the one on PATH)'
+              )}
+              className="font-mono text-xs"
+            />
+            <p className="text-xs text-muted-foreground">
+              {translate(
+                'auto.components.hermes.instances.HermesInstanceDialog.cliPathHelp',
+                "Path to this instance's Hermes CLI when it ships its own wrapper that is not on PATH (used for launching and for loading its automations)."
+              )}
+            </p>
           </div>
 
           <div className="space-y-2">

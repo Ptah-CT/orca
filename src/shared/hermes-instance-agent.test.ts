@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyHermesInstanceCommandOverride,
   buildHermesInstanceAgentEntries,
+  buildHermesInstanceCommandOverride,
   buildHermesInstanceLaunchEnv,
   HERMES_INSTANCE_AGENT_ID_PREFIX,
   isHermesInstanceAgentSelectionId,
   normalizeHermesInstanceConnectionId,
   parseHermesInstanceAgentSelectionId,
   resolveHermesInstanceById,
+  resolveHermesInstanceCommand,
   resolveHermesInstanceForSelection,
   toHermesInstanceAgentSelectionId
 } from './hermes-instance-agent'
@@ -86,5 +89,52 @@ describe('buildHermesInstanceLaunchEnv', () => {
       HERMES_HOME: '/srv/hermes'
     })
     expect(buildHermesInstanceLaunchEnv({ home: '   ' })).toEqual({})
+  })
+})
+
+describe('resolveHermesInstanceCommand', () => {
+  it('returns the trimmed cliPath or null', () => {
+    expect(resolveHermesInstanceCommand({ cliPath: '  /opt/hermes  ' })).toBe('/opt/hermes')
+    expect(resolveHermesInstanceCommand({ cliPath: '   ' })).toBeNull()
+    expect(resolveHermesInstanceCommand({})).toBeNull()
+    expect(resolveHermesInstanceCommand(null)).toBeNull()
+  })
+})
+
+describe('buildHermesInstanceCommandOverride', () => {
+  it('keeps the base launch flags after the custom CLI path', () => {
+    expect(buildHermesInstanceCommandOverride({ cliPath: '/opt/hermes/bin/hermes' })).toBe(
+      '/opt/hermes/bin/hermes --tui'
+    )
+  })
+
+  it('double-quotes a path containing whitespace', () => {
+    expect(buildHermesInstanceCommandOverride({ cliPath: '/Apps/My Hermes/hermes' })).toBe(
+      '"/Apps/My Hermes/hermes" --tui'
+    )
+  })
+
+  it('returns null when no cliPath is set', () => {
+    expect(buildHermesInstanceCommandOverride({ cliPath: '   ' })).toBeNull()
+    expect(buildHermesInstanceCommandOverride({})).toBeNull()
+  })
+})
+
+describe('applyHermesInstanceCommandOverride', () => {
+  it('overrides the hermes command for an instance with a cliPath', () => {
+    expect(
+      applyHermesInstanceCommandOverride({ claude: 'claude' }, { cliPath: '/opt/hermes' })
+    ).toEqual({ claude: 'claude', hermes: '/opt/hermes --tui' })
+  })
+
+  it('wins over a generic global hermes override', () => {
+    expect(
+      applyHermesInstanceCommandOverride({ hermes: 'hermes --tui' }, { cliPath: '/opt/hermes' })
+    ).toEqual({ hermes: '/opt/hermes --tui' })
+  })
+
+  it('returns the base map unchanged without an instance or cliPath', () => {
+    expect(applyHermesInstanceCommandOverride({ hermes: 'x' }, null)).toEqual({ hermes: 'x' })
+    expect(applyHermesInstanceCommandOverride(undefined, { cliPath: '' })).toEqual({})
   })
 })

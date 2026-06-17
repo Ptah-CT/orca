@@ -2312,6 +2312,10 @@ export type HermesInstance = {
   /** HERMES_HOME for this instance. Empty string = engine default (~/.hermes,
    *  or $HERMES_HOME when set in the environment). */
   home: string
+  /** Path to this instance's Hermes CLI (issue #12). Empty/undefined = the bare
+   *  `hermes` on PATH. Set when the instance ships its own wrapper that is not on
+   *  PATH (locally, in the interactive launch, and on the bound SSH host). */
+  cliPath?: string
   /** SshTarget id this instance lives on (issue #9). Empty/undefined = local.
    *  When set, Orca runs the instance's agent and discovers its automations over
    *  that connected SSH host instead of the local machine. */

@@ -23,6 +23,7 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../shared/tui-agent-launch-defaults'
 import {
+  applyHermesInstanceCommandOverride,
   buildHermesInstanceLaunchEnv,
   normalizeHermesInstanceConnectionId,
   resolveHermesInstanceById
@@ -2656,7 +2657,12 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
           note,
           quickAgent: agent,
           autoRenameBranchFromWork: settings?.autoRenameBranchFromWork,
-          agentCmdOverrides: settings?.agentCmdOverrides,
+          // Why (issue #12): launch the instance's own CLI wrapper when it pins
+          // a custom path, instead of the bare `hermes` on PATH.
+          agentCmdOverrides: applyHermesInstanceCommandOverride(
+            settings?.agentCmdOverrides,
+            hermesInstance
+          ),
           agentArgs: agent
             ? resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs)
             : undefined,
@@ -3206,7 +3212,12 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
             : buildAgentDraftLaunchPlan({
                 agent,
                 draft: quickDraftPrompt,
-                cmdOverrides: settings?.agentCmdOverrides ?? {},
+                // Why (issue #12): a pinned instance with a custom CLI path
+                // launches via its wrapper, not the bare `hermes` on PATH.
+                cmdOverrides: applyHermesInstanceCommandOverride(
+                  settings?.agentCmdOverrides,
+                  hermesInstance
+                ),
                 agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
                 // Why (issue #9): inject HERMES_HOME for the picked instance.
                 agentEnv: {
@@ -3229,7 +3240,12 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
           startupPlan = buildAgentStartupPlan({
             agent,
             prompt: quickPrompt,
-            cmdOverrides: settings?.agentCmdOverrides ?? {},
+            // Why (issue #12): a pinned instance with a custom CLI path launches
+            // via its wrapper, not the bare `hermes` on PATH.
+            cmdOverrides: applyHermesInstanceCommandOverride(
+              settings?.agentCmdOverrides,
+              hermesInstance
+            ),
             agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
             // Why (issue #9): inject HERMES_HOME for the picked instance.
             agentEnv: {

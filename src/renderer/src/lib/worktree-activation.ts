@@ -38,6 +38,7 @@ import {
 } from '../../../shared/tui-agent-launch-defaults'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import {
+  applyHermesInstanceCommandOverride,
   buildHermesInstanceLaunchEnv,
   resolveHermesInstanceById
 } from '../../../shared/hermes-instance-agent'
@@ -230,7 +231,9 @@ function buildCreatedAgentReopenStartup(worktree: Worktree): WorktreeStartupPayl
   const startupPlan = buildAgentStartupPlan({
     agent,
     prompt: '',
-    cmdOverrides: settings?.agentCmdOverrides ?? {},
+    // Why (issue #12): a pinned instance with a custom CLI path relaunches via
+    // its wrapper, not the bare `hermes` on PATH.
+    cmdOverrides: applyHermesInstanceCommandOverride(settings?.agentCmdOverrides, hermesInstance),
     agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
     agentEnv: {
       ...resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),

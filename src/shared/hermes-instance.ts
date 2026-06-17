@@ -4,6 +4,7 @@ const MAX_HERMES_INSTANCES = 50
 const MAX_HERMES_INSTANCE_NAME_LENGTH = 120
 const MAX_HERMES_INSTANCE_ID_LENGTH = 120
 const MAX_HERMES_INSTANCE_HOME_LENGTH = 1024
+const MAX_HERMES_INSTANCE_CLI_PATH_LENGTH = 1024
 const MAX_HERMES_INSTANCE_CONNECTION_ID_LENGTH = 200
 
 const DEFAULT_HERMES_INSTANCES: HermesInstance[] = []
@@ -43,6 +44,14 @@ export function normalizeHermesInstances(input: unknown): HermesInstance[] {
         ? record.connectionId.trim().slice(0, MAX_HERMES_INSTANCE_CONNECTION_ID_LENGTH)
         : ''
 
+    // Why (issue #12): cliPath points at the instance's own Hermes wrapper when
+    // it is not on PATH. Empty = the default `hermes`; omit the field when empty
+    // so a default instance serializes identically to a pre-issue-12 one.
+    const rawCliPath =
+      typeof record.cliPath === 'string'
+        ? record.cliPath.trim().slice(0, MAX_HERMES_INSTANCE_CLI_PATH_LENGTH)
+        : ''
+
     const idBase = rawId || `hermes-instance-${normalized.length + 1}`
     let id = idBase.slice(0, MAX_HERMES_INSTANCE_ID_LENGTH)
     let suffix = 2
@@ -56,8 +65,9 @@ export function normalizeHermesInstances(input: unknown): HermesInstance[] {
       id,
       name: (hasName ? String(record.name).trim() : '').slice(0, MAX_HERMES_INSTANCE_NAME_LENGTH),
       home: (hasHome ? String(record.home).trim() : '').slice(0, MAX_HERMES_INSTANCE_HOME_LENGTH),
-      // Why: omit the field entirely when empty so a local instance serializes
-      // identically to a pre-issue-9 instance (no churn in stored settings).
+      // Why: omit cliPath/connectionId when empty so a default local instance
+      // serializes identically to a pre-issue-9/-12 instance (no settings churn).
+      ...(rawCliPath ? { cliPath: rawCliPath } : {}),
       ...(rawConnectionId ? { connectionId: rawConnectionId } : {})
     })
 

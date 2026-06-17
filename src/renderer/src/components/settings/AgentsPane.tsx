@@ -5,6 +5,10 @@ import { useMemo, useState } from 'react'
 import { Check, ChevronDown, ExternalLink, Info, RefreshCw, Terminal } from 'lucide-react'
 import type { GlobalSettings, TuiAgent } from '../../../../shared/types'
 import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
+import {
+  buildHermesInstanceAgentEntries,
+  HERMES_INSTANCE_BASE_AGENT
+} from '../../../../shared/hermes-instance-agent'
 import { useDetectedAgents } from '@/hooks/useDetectedAgents'
 import { useAppStore } from '@/store'
 import { Button } from '../ui/button'
@@ -694,6 +698,21 @@ export function AgentsPane({
   )
 
   const defaultAgent = settings.defaultTuiAgent
+  // Why (issue #12): configured Hermes instances surface here as default-able
+  // rows (the same entries the new-workspace picker shows), so an instance can
+  // be the launch default — pinned via defaultHermesInstanceId alongside the
+  // base 'hermes' agent.
+  const hermesInstanceEntries = useMemo(
+    () => buildHermesInstanceAgentEntries(settings.hermesInstances ?? []),
+    [settings.hermesInstances]
+  )
+  const defaultHermesInstanceId = settings.defaultHermesInstanceId ?? null
+  const activeDefaultHermesInstanceId =
+    defaultAgent === HERMES_INSTANCE_BASE_AGENT &&
+    defaultHermesInstanceId &&
+    hermesInstanceEntries.some((entry) => entry.instanceId === defaultHermesInstanceId)
+      ? defaultHermesInstanceId
+      : null
   const agentOwnership = getSettingOwnershipSummary('agentLaunchDefaults')
   const cmdOverrides = settings.agentCmdOverrides ?? {}
   const agentDefaultArgs = settings.agentDefaultArgs ?? {}
@@ -705,7 +724,16 @@ export function AgentsPane({
   const disabledAgents = normalizeDisabledTuiAgents(settings.disabledTuiAgents)
 
   const setDefault = (id: TuiAgent | 'blank' | null): void => {
-    updateSettings({ defaultTuiAgent: id })
+    // Why (issue #12): picking any base agent (incl. the generic Hermes) clears
+    // a pinned instance so it does not silently override the new choice.
+    updateSettings({ defaultTuiAgent: id, defaultHermesInstanceId: null })
+  }
+
+  const setDefaultHermesInstance = (instanceId: string): void => {
+    updateSettings({
+      defaultTuiAgent: HERMES_INSTANCE_BASE_AGENT,
+      defaultHermesInstanceId: instanceId
+    })
   }
 
   const setAgentEnabled = (id: TuiAgent, enabled: boolean): void => {
@@ -771,10 +799,14 @@ export function AgentsPane({
   // Why: 'blank' is an explicit no-agent preference, not an auto fallback,
   // so the Auto pill should only light up when the default is null OR when a
   // selected agent id is no longer detected on PATH.
+  // Why (issue #12): a pinned instance is the explicit default even when the base
+  // `hermes` is not on PATH (its wrapper lives at a custom cliPath), so it must
+  // win over the Auto fallback.
   const isAutoDefault =
-    defaultAgent === null ||
-    (defaultAgent !== 'blank' &&
-      (!detectedIds?.has(defaultAgent) || !isTuiAgentEnabled(defaultAgent, disabledAgents)))
+    !activeDefaultHermesInstanceId &&
+    (defaultAgent === null ||
+      (defaultAgent !== 'blank' &&
+        (!detectedIds?.has(defaultAgent) || !isTuiAgentEnabled(defaultAgent, disabledAgents))))
   const isBlankDefault = defaultAgent === 'blank'
 
   return (
@@ -815,7 +847,11 @@ export function AgentsPane({
           </DefaultAgentPill>
 
           {enabledDetectedAgents.map((agent) => {
-            const isActive = defaultAgent === agent.id
+            // Why (issue #12): the generic Hermes pill is the default only when no
+            // instance is pinned; a pinned instance lights its own pill instead.
+            const isActive =
+              defaultAgent === agent.id &&
+              (agent.id !== HERMES_INSTANCE_BASE_AGENT || !activeDefaultHermesInstanceId)
             return (
               <DefaultAgentPill
                 key={agent.id}
@@ -824,6 +860,30 @@ export function AgentsPane({
               >
                 <AgentIcon agent={agent.id} size={14} />
                 {agent.label}
+                {isActive && <Check className="size-3.5" />}
+              </DefaultAgentPill>
+            )
+          })}
+
+          {/* Why (issue #12): configured Hermes instances are default-able here,
+              not just in the new-workspace picker. Shown regardless of base-agent
+              detection because an instance may launch via its own cliPath. */}
+          {hermesInstanceEntries.map((entry) => {
+            const isActive = activeDefaultHermesInstanceId === entry.instanceId
+            return (
+              <DefaultAgentPill
+                key={entry.selectionId}
+                active={isActive}
+                onClick={() => setDefaultHermesInstance(entry.instanceId)}
+              >
+                <AgentIcon agent={HERMES_INSTANCE_BASE_AGENT} size={14} />
+                {translate(
+                  'auto.components.settings.AgentsPane.hermesInstancePill',
+                  'Hermes — {{value0}}',
+                  {
+                    value0: entry.label
+                  }
+                )}
                 {isActive && <Check className="size-3.5" />}
               </DefaultAgentPill>
             )

@@ -4311,7 +4311,8 @@
           "agentPermissionsTooltip": "Doesn't apply to agents where you've overridden launch arguments.",
           "agentPermissionsDescription": "Choose whether Orca launches agents with fewer permission prompts or with manual checks.",
           "agentPermissionsYolo": "Yolo",
-          "agentPermissionsManual": "Manual"
+          "agentPermissionsManual": "Manual",
+          "hermesInstancePill": "Hermes — {{value0}}"
         },
         "AppIconSelector": {
           "d5a112dc9b": "Next icon",
@@ -11524,7 +11525,10 @@
             "connectionLocal": "This computer (local)",
             "connectionMissing": "{{value0}} (not connected)",
             "connectionHelp": "Run this instance on an SSH connection. Local keeps it on this computer.",
-            "connectionLoadError": "Could not load SSH connections: {{value0}}"
+            "connectionLoadError": "Could not load SSH connections: {{value0}}",
+            "cliPathLabel": "CLI path",
+            "cliPathPlaceholder": "hermes (leave empty to use the one on PATH)",
+            "cliPathHelp": "Path to this instance's Hermes CLI when it ships its own wrapper that is not on PATH (used for launching and for loading its automations)."
           }
         }
       }
