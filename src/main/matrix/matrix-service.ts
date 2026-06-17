@@ -216,6 +216,9 @@ class MatrixService {
     if (running && !this.viewer && this.client) {
       try {
         this.viewer = await this.client.getViewer()
+        // A successful refresh clears a stale transient error so a running client
+        // doesn't stay pinned to ok:false after a one-off whoami hiccup.
+        this.lastError = null
       } catch (error) {
         this.lastError = classifyMatrixError(error).message
       }

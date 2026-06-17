@@ -2277,14 +2277,18 @@ export function registerPtyHandlers(
       // Why: register the Orca Matrix MCP server with Claude (via --mcp-config)
       // and mark the session active, but ONLY when the Matrix adapter is on.
       // When disabled this branch is skipped, so the launch command and env are
-      // byte-identical to a non-Matrix launch.
+      // byte-identical to a non-Matrix launch. LOCAL ONLY: an SSH/remote launch
+      // runs Claude on the remote host, which can neither read the local
+      // ~/.orca/...mcp-config nor share the local shell-quoting assumption — so
+      // skip injection there (remote MCP support is a follow-up).
       let effectiveCommand = args.command
+      const isLocalLaunch = !args.connectionId
       const matrixMcpGate = {
         isClaudeLaunch,
         matrixEnabled: getSettings?.()?.matrixEnabled === true,
         command: effectiveCommand
       }
-      if (spawnEnv && shouldInjectMatrixMcp(matrixMcpGate)) {
+      if (spawnEnv && isLocalLaunch && shouldInjectMatrixMcp(matrixMcpGate)) {
         const matrixShell: AgentStartupShell = process.platform === 'win32' ? 'powershell' : 'posix'
         const injection = injectMatrixMcpIntoClaudeLaunch({
           command: matrixMcpGate.command,

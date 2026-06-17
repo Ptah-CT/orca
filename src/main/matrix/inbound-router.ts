@@ -35,12 +35,14 @@ export async function routeInbound(
   }
   const paneKey = paneKeyForHandle(handle)
   if (!paneKey) {
-    await replyLoud(message, `@${handle} is not a known Orca session.`)
+    // Why not lead with `@${handle}`: a reply starting with the handle token would
+    // re-trigger the inbound parser, risking an error-message loop between relays.
+    await replyLoud(message, `Handle "${handle}" is not a known Orca session.`)
     return
   }
   const terminalHandle = runtime.getAgentStatusTerminalHandleForPaneKey(paneKey)
   if (!terminalHandle) {
-    await replyLoud(message, `@${handle} is no longer an active Orca session.`)
+    await replyLoud(message, `Handle "${handle}" is no longer an active Orca session.`)
     return
   }
   if (!rest.trim()) {
