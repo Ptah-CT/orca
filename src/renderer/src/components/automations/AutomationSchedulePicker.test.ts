@@ -33,7 +33,10 @@ const BASE_DRAFT: AutomationDraft = {
   scheduleEnabled: true,
   webhookEnabled: false,
   webhookSecretMode: 'none',
-  webhookSecret: ''
+  webhookSecret: '',
+  agentModel: '',
+  agentLaunchArgs: '',
+  agentEnv: []
 }
 
 describe('AutomationSchedulePicker', () => {

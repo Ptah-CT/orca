@@ -116,6 +116,7 @@ import { setUnreadDockBadgeCount } from './dock/unread-badge'
 import { AutomationService } from './automations/service'
 import { createHeadlessAutomationOutputSnapshotBuffer } from './automations/headless-dispatch'
 import { composeAutomationDispatchPrompt } from '../shared/automation-webhook'
+import { applyHermesInstanceSettings } from './hermes/active-home'
 import { WebhookServer } from './webhooks/webhook-server'
 import { generateWebhookSecret } from './webhooks/webhook-secret'
 import { getDefaultWebhookServerSettings } from '../shared/constants'
@@ -187,6 +188,7 @@ let watcherShutdownDone = false
 let automations: AutomationService | null = null
 let webhookServer: WebhookServer | null = null
 let unsubscribeWebhookSettings: (() => void) | null = null
+let unsubscribeHermesInstanceSettings: (() => void) | null = null
 let keybindings: KeybindingService | null = null
 let expectedRendererReload: { webContentsId: number; until: number } | null = null
 let firstWindowStartupServicesReady: Promise<void> = Promise.resolve()
@@ -1402,6 +1404,7 @@ app.whenReady().then(async () => {
               activate: false,
               createdWithAgent: automation.agentId,
               startupAgent: automation.agentId,
+              startupAgentConfig: automation.agentConfig,
               startupPrompt: dispatchPrompt,
               telemetrySource: 'unknown'
             })
@@ -1424,7 +1427,8 @@ app.whenReady().then(async () => {
               {
                 agent: automation.agentId,
                 prompt: dispatchPrompt,
-                title: run.title
+                title: run.title,
+                agentConfig: automation.agentConfig
               }
             )
             terminalHandle = terminal.handle
@@ -1484,6 +1488,16 @@ app.whenReady().then(async () => {
       void webhookServer?.apply(
         store!.getSettings().webhookServer ?? getDefaultWebhookServerSettings()
       )
+    }
+  })
+  // Why: the active Hermes instance (issue #4) drives a process-wide effective
+  // HERMES_HOME used by the status hook, session scanner, and automations. Apply
+  // it at startup and keep it in sync when the user switches instances live.
+  applyHermesInstanceSettings(store!.getSettings())
+  unsubscribeHermesInstanceSettings?.()
+  unsubscribeHermesInstanceSettings = store!.onSettingsChanged((updates) => {
+    if ('hermesInstances' in updates || 'activeHermesInstanceId' in updates) {
+      applyHermesInstanceSettings(store!.getSettings())
     }
   })
   ipcMain.handle('automations:webhookEndpoint', () => webhookServer?.getEndpoint() ?? null)
@@ -1738,6 +1752,8 @@ app.on('will-quit', (e) => {
   automations?.stop()
   unsubscribeWebhookSettings?.()
   unsubscribeWebhookSettings = null
+  unsubscribeHermesInstanceSettings?.()
+  unsubscribeHermesInstanceSettings = null
   webhookServer?.stop()
   setUnreadDockBadgeCount(0)
   agentHookServer.stop()

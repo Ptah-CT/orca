@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import type { ExecutionHostId } from './execution-host'
 import type { SshRemotePtyLease, SshTarget } from './ssh-types'
-import type { Automation, AutomationRun } from './automations-types'
+import type { Automation, AutomationRun, UserAutomationTemplate } from './automations-types'
 import type { WorkspaceSource } from './workspace-source'
 import type { GitHubProjectSettings } from './github-project-types'
 import type {
@@ -2290,6 +2290,20 @@ export type DevRule = {
   scope: DevRuleScope
 }
 
+/** A user-defined Hermes instance (NousResearch Hermes Agent profile). Orca
+ *  integrates with a Hermes instance entirely through its home directory
+ *  (config.yaml + plugins/ for the status hook, sessions/ for the AI vault,
+ *  cron/ + state.db for automations). Defining several instances lets the user
+ *  point Orca at different local Hermes homes (entities) and switch between
+ *  them. */
+export type HermesInstance = {
+  id: string
+  name: string
+  /** HERMES_HOME for this instance. Empty string = engine default (~/.hermes,
+   *  or $HERMES_HOME when set in the environment). */
+  home: string
+}
+
 export type OpenInApplication = {
   id: string
   label: string
@@ -2441,6 +2455,11 @@ export type GlobalSettings = {
   terminalQuickCommands?: TerminalQuickCommand[]
   /** User-authored dev rules rendered into worktree AGENTS.md / CLAUDE.md. */
   devRules?: DevRule[]
+  /** User-defined Hermes instances (profiles / homes). */
+  hermesInstances?: HermesInstance[]
+  /** Id of the active Hermes instance whose home Orca operates against. `null`
+   *  (or no match) keeps the default behavior ($HERMES_HOME || ~/.hermes). */
+  activeHermesInstanceId?: string | null
   windowBackgroundBlur?: boolean
   /** Why: Windows terminals conventionally use right-click as a paste gesture.
    *  The setting stays Windows-only so macOS/Linux keep their existing context
@@ -3340,6 +3359,9 @@ export type PersistedState = {
   legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[]
   automations: Automation[]
   automationRuns: AutomationRun[]
+  /** User-created automation templates (issue #7); built-in templates live in
+   *  the renderer catalog and are not persisted here. */
+  automationTemplates?: UserAutomationTemplate[]
   onboarding: OnboardingState
   /** Main-owned telemetry de-dupe marker; never exposed through PersistedUIState. */
   featureInteractionTelemetryBuckets?: FeatureInteractionTelemetryBucketState

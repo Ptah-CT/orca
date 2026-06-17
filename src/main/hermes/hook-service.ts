@@ -10,7 +10,6 @@ import {
   unlinkSync,
   writeFileSync
 } from 'fs'
-import { homedir } from 'os'
 import { dirname, join } from 'path'
 import type { SFTPWrapper } from 'ssh2'
 import { parse, stringify } from 'yaml'
@@ -20,6 +19,7 @@ import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installer-utils-remote'
+import { getActiveHermesHome } from './active-home'
 
 const HERMES_PLUGIN_NAME = 'orca-status'
 const HERMES_PLUGIN_MARKER = 'Managed by Orca. Do not edit; changes may be overwritten.'
@@ -56,8 +56,9 @@ function asStringArray(value: unknown): string[] | null {
 }
 
 function getHermesHome(env: NodeJS.ProcessEnv = process.env): string {
-  const explicit = env.HERMES_HOME?.trim()
-  return explicit ? explicit : join(homedir(), '.hermes')
+  // Why: the active Hermes instance (settings) overrides the ambient default so
+  // installing/removing the status hook targets the selected instance's home.
+  return getActiveHermesHome(env)
 }
 
 function getConfigPath(): string {

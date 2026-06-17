@@ -53,6 +53,7 @@ import { getInputPaneSearchEntries } from '@/components/settings/input-search'
 import { getTerminalPaneSearchEntries } from '@/components/settings/terminal-search'
 import { getQuickCommandsPaneSearchEntries } from '@/components/settings/quick-commands-search'
 import { getDevRulesPaneSearchEntries } from '@/components/settings/dev-rules-search'
+import { getHermesInstancesPaneSearchEntries } from '@/components/settings/hermes-instances-search'
 import { getBrowserPaneCombinedSearchEntries } from '@/components/settings/browser-pane-search'
 import { getNotificationsPaneSearchEntries } from '@/components/settings/notifications-search'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration-search'
@@ -291,6 +292,20 @@ export function buildSettingsNavigationMetadata({
       ),
       icon: ScrollText,
       searchEntries: getDevRulesPaneSearchEntries(),
+      group: 'workflows'
+    },
+    {
+      id: 'hermes-instances',
+      title: translate(
+        'auto.hooks.useSettingsNavigationMetadata.hermesInstancesTitle',
+        'Hermes Instances'
+      ),
+      description: translate(
+        'auto.hooks.useSettingsNavigationMetadata.hermesInstancesDescription',
+        'Define Hermes instances by name and home path, and pick the active one Orca operates against.'
+      ),
+      icon: Server,
+      searchEntries: getHermesInstancesPaneSearchEntries(),
       group: 'workflows'
     },
     ...(showDesktopOnlySettings

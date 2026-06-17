@@ -596,7 +596,9 @@
         "4121f7a0a2": "管理 AI Agent、设置默认值并自定义命令。",
         "b49abbd2f7": "Agents",
         "devRulesTitle": "Dev Rules",
-        "devRulesDescription": "Coding principles and additive system messages for agents, scoped globally or per project."
+        "devRulesDescription": "Coding principles and additive system messages for agents, scoped globally or per project.",
+        "hermesInstancesTitle": "Hermes Instances",
+        "hermesInstancesDescription": "Define Hermes instances by name and home path, and pick the active one Orca operates against."
       },
       "useGitLabAssigneeAutoStart": {
         "0292589993": "Auto-start: could not load GitLab issues for \"{{value0}}\" — {{value1}}"
@@ -5661,7 +5663,9 @@
           "2309068a6f": "destructive",
           "65358016ea": "放弃",
           "devRulesTitle": "Dev Rules",
-          "devRulesDescription": "Coding principles and additive system messages written into each worktree’s AGENTS.md and CLAUDE.md."
+          "devRulesDescription": "Coding principles and additive system messages written into each worktree’s AGENTS.md and CLAUDE.md.",
+          "hermesInstancesTitle": "Hermes Instances",
+          "hermesInstancesDescription": "Define Hermes instances by name and home path, and pick the active one Orca’s status hook, session scanner, and automations operate against."
         },
         "SettingsFormControls": {
           "42a4d15a30": "没有匹配的字体。",
@@ -8025,6 +8029,31 @@
           "ask": "询问",
           "safeAuto": "安全自动",
           "off": "关闭"
+        },
+        "HermesInstancesList": {
+          "untitled": "Untitled instance",
+          "defaultHome": "Default (~/.hermes)",
+          "activateAria": "Make {{value0}} the active Hermes instance",
+          "activeBadge": "Active",
+          "editAria": "Edit {{value0}}",
+          "removeAria": "Remove {{value0}}",
+          "empty": "No Hermes instances yet. Orca uses the default home (~/.hermes or $HERMES_HOME)."
+        },
+        "HermesInstancesPane": {
+          "deleteTitle": "Delete “{{value0}}”?",
+          "deleteDescription": "This Hermes instance will be removed from your saved list. If it was active, Orca falls back to the default home.",
+          "deleteConfirm": "Delete",
+          "title": "Hermes Instances",
+          "description": "Each instance points Orca at a Hermes home directory. The active instance drives the status hook, session scanner, and automations. No active instance keeps the default (~/.hermes or $HERMES_HOME).",
+          "addInstance": "Add Instance"
+        },
+        "hermes": {
+          "instances": {
+            "search": {
+              "title": "Hermes Instances",
+              "description": "Define Hermes instances by name and home path, and pick the active one Orca operates against."
+            }
+          }
         }
       },
       "right": {
@@ -10969,7 +10998,13 @@
           "4133d33862": "创建自动化",
           "0a75e5e2fa": "创建爱马仕自动化",
           "03142e7721": "编辑 Hermes 自动化",
-          "17086b48ee": "编辑自动化"
+          "17086b48ee": "编辑自动化",
+          "editTemplate": "Edit template",
+          "deleteTemplate": "Delete template",
+          "updateTemplate": "Update template",
+          "saveAsTemplate": "Save as template",
+          "yourTemplates": "Your templates",
+          "builtInTemplates": "Built-in"
         },
         "AutomationMissedRunGraceField": {
           "0f4459e91d": "48小时",
@@ -11097,7 +11132,10 @@
           "a21f6c33ad": "Automation source refreshed.",
           "53f06f0ad5": "Retry source",
           "c31810054d": "Could not generate a secret.",
-          "42677009ba": "Add a secret for token or HMAC verification, or choose No verification."
+          "42677009ba": "Add a secret for token or HMAC verification, or choose No verification.",
+          "templateDeleteFailed": "Could not delete the template.",
+          "templateSaved": "Template saved.",
+          "templateSaveFailed": "Could not save the template."
         },
         "CreateFromPicker": {
           "f061f49e3f": "搜索 repo 分支...",
@@ -11226,6 +11264,30 @@
           "8bf8cbbbbd": "Could not copy to clipboard.",
           "a3bd440808": "Copied to clipboard.",
           "f9cc4a7f5e": "With no verification, anyone who learns this URL can trigger the automation. The receiver is bound to a non-local address — set a token or HMAC secret."
+        },
+        "AutomationAgentConfigSection": {
+          "configure": "Configure",
+          "model": "Model",
+          "modelDefault": "Agent default",
+          "modelCustom": "Custom…",
+          "modelPlaceholder": "Model name",
+          "cliArgs": "CLI arguments",
+          "cliArgsPlaceholder": "Overrides the global default for this agent",
+          "env": "Environment variables",
+          "envKey": "KEY",
+          "envValue": "value",
+          "envRemove": "Remove variable",
+          "envAdd": "Add variable"
+        },
+        "AutomationTemplateSaveDialog": {
+          "editTitle": "Update template",
+          "createTitle": "Save as template",
+          "label": "Template name",
+          "labelPlaceholder": "Nightly deploy check",
+          "description": "Description (optional)",
+          "descriptionPlaceholder": "What this template is for",
+          "cancel": "Cancel",
+          "save": "Save"
         }
       },
       "agent": {
@@ -11437,6 +11499,21 @@
             "scopeProject": "Project",
             "projectMissing": "Project not in list",
             "projectChoose": "Choose project",
+            "cancel": "Cancel",
+            "save": "Save"
+          }
+        }
+      },
+      "hermes": {
+        "instances": {
+          "HermesInstanceDialog": {
+            "edit": "Edit Hermes Instance",
+            "add": "Add Hermes Instance",
+            "description": "An instance points Orca at a Hermes home directory (config.yaml, plugins, sessions, cron). Leave the home empty to use the default (~/.hermes or $HERMES_HOME).",
+            "nameLabel": "Name",
+            "namePlaceholder": "e.g. Personal, Work bot, Staging",
+            "homeLabel": "Home path",
+            "homePlaceholder": "~/.hermes (leave empty for the default)",
             "cancel": "Cancel",
             "save": "Save"
           }
