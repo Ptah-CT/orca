@@ -3064,7 +3064,7 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
         agent && hermesInstanceId
           ? resolveHermesInstanceById(hermesInstanceId, settings?.hermesInstances ?? [])
           : null
-      const hermesInstanceEnv = hermesInstance ? buildHermesInstanceLaunchEnv(hermesInstance) : null
+      const hermesInstanceEnv = hermesInstance ? buildHermesInstanceLaunchEnv(hermesInstance) : {}
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
         prompt: '',

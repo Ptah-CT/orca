@@ -196,6 +196,11 @@ async function buildLocalHermesManager(input: {
   if (input.hideWhenEmpty && !hermesAvailable && jobs.length === 0 && !readError) {
     return null
   }
+  // Why (issue #9): local mutations run `hermes` with no home override, so they
+  // always target the active home. A manager pointed at a different home is
+  // read-only — otherwise create/edit/delete would silently write the active
+  // home's job list instead of this instance's.
+  const isActiveHome = input.home === getActiveHermesHome()
   return {
     id: input.managerId,
     provider: 'hermes',
@@ -205,8 +210,12 @@ async function buildLocalHermesManager(input: {
     status: readError ? 'unavailable' : 'available',
     error:
       readError ??
-      (hermesAvailable ? null : 'Hermes jobs were found, but the hermes CLI is not on PATH.'),
-    canManage: !readError && hermesAvailable,
+      (!isActiveHome
+        ? 'Read-only: managing jobs in a non-active Hermes home is not supported. Make this instance active to manage its jobs.'
+        : hermesAvailable
+          ? null
+          : 'Hermes jobs were found, but the hermes CLI is not on PATH.'),
+    canManage: isActiveHome && !readError && hermesAvailable,
     jobs: mapHermesJobs(input.managerId, jobs)
   }
 }
@@ -395,7 +404,11 @@ export async function listExternalAutomationManagers(
     Promise.all(instances.map((instance) => listHermesInstanceManager(instance, sshTargets)))
   ])
   // Per-instance managers (issue #9) appear after the generic local + per-target
-  // fallbacks (decision A keeps those for the no-instance / ad-hoc case).
+  // fallbacks. Decision A intentionally keeps those generic managers for the
+  // no-instance / ad-hoc case, so an instance whose home/connection matches a
+  // generic manager is shown twice by design (named per-instance view + generic
+  // fallback) — this duplication is accepted, not a bug. Do not silently drop the
+  // generic managers when instances exist.
   return [
     ...(localHermes ? [localHermes] : []),
     ...(localOpenClaw ? [localOpenClaw] : []),

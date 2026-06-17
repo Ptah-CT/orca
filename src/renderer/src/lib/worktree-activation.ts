@@ -37,6 +37,10 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../shared/tui-agent-launch-defaults'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
+import {
+  buildHermesInstanceLaunchEnv,
+  resolveHermesInstanceById
+} from '../../../shared/hermes-instance-agent'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/resume-sleeping-agent-session'
 import {
   getRuntimeEnvironmentIdForWorktree,
@@ -213,12 +217,25 @@ function buildCreatedAgentReopenStartup(worktree: Worktree): WorktreeStartupPayl
     return undefined
   }
 
+  // Why (issue #9): reopening a Hermes-instance workspace must relaunch with the
+  // pinned instance's HERMES_HOME, re-resolved from the live settings list so a
+  // renamed/retargeted instance follows; a deleted instance falls back to default.
+  const settings = useAppStore.getState().settings
+  const hermesInstance = worktree.createdWithHermesInstanceId
+    ? resolveHermesInstanceById(
+        worktree.createdWithHermesInstanceId,
+        settings?.hermesInstances ?? []
+      )
+    : null
   const startupPlan = buildAgentStartupPlan({
     agent,
     prompt: '',
-    cmdOverrides: useAppStore.getState().settings?.agentCmdOverrides ?? {},
-    agentArgs: resolveTuiAgentLaunchArgs(agent, useAppStore.getState().settings?.agentDefaultArgs),
-    agentEnv: resolveTuiAgentLaunchEnv(agent, useAppStore.getState().settings?.agentDefaultEnv),
+    cmdOverrides: settings?.agentCmdOverrides ?? {},
+    agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
+    agentEnv: {
+      ...resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
+      ...(hermesInstance ? buildHermesInstanceLaunchEnv(hermesInstance) : {})
+    },
     platform: CLIENT_PLATFORM,
     allowEmptyPromptLaunch: true
   })

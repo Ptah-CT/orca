@@ -98,6 +98,28 @@ describe('listExternalAutomationManagers', () => {
     expect(managers.some((manager) => manager.id === 'hermes:instance:draft')).toBe(false)
   })
 
+  it('makes a local instance pinned to a non-active home read-only', async () => {
+    // Why (issue #9): local mutations always hit the active home, so a manager
+    // for a different home must not advertise canManage and would otherwise write
+    // the active home's job list.
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({
+        hermesInstances: [
+          { id: 'staging', name: 'Staging', home: '/tmp/not-the-active-hermes-home' }
+        ]
+      })
+    } as unknown as Store)
+
+    const instanceManager = managers.find((manager) => manager.id === 'hermes:instance:staging')
+    expect(instanceManager).toMatchObject({
+      id: 'hermes:instance:staging',
+      target: { type: 'local' },
+      canManage: false
+    })
+    expect(instanceManager?.error).toMatch(/read-only/i)
+  })
+
   it('marks an instance bound to a missing SSH connection as unavailable', async () => {
     const managers = await listExternalAutomationManagers({
       getSshTargets: () => [],
