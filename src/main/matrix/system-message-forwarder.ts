@@ -10,6 +10,7 @@ import { recordOutboundMessage } from './outbound-message-session-registry'
 // chatter. Dedupe per session means only state CHANGES are sent, not every tick.
 
 export type MatrixForwardSettings = {
+  matrixEnabled?: boolean
   matrixForwardSystemMessages?: boolean
   matrixForwardAgentStatus?: boolean
   matrixForwardErrors?: boolean
@@ -74,6 +75,12 @@ export function forwardAgentStatusToMatrix(
   settings: MatrixForwardSettings,
   event: AgentStatusForwardEvent
 ): void {
+  // Matrix off → nothing to forward to: bail before any work (incl. the
+  // registry read in handleForPaneKey) so a stale forward flag can't drive
+  // sync I/O or a doomed send on the status-event hot path when Matrix is off.
+  if (!settings.matrixEnabled) {
+    return
+  }
   if (!settings.matrixForwardSystemMessages) {
     return
   }

@@ -24,6 +24,7 @@ function event(
 }
 
 const ALL_ON: MatrixForwardSettings = {
+  matrixEnabled: true,
   matrixForwardSystemMessages: true,
   matrixForwardAgentStatus: true,
   matrixForwardErrors: true
@@ -35,8 +36,23 @@ describe('forwardAgentStatusToMatrix', () => {
     resetForwarderStateForTests()
   })
 
+  it('does nothing when Matrix is disabled, even with forward flags on', () => {
+    forwardAgentStatusToMatrix(
+      {
+        matrixEnabled: false,
+        matrixForwardSystemMessages: true,
+        matrixForwardAgentStatus: true
+      },
+      event('working')
+    )
+    expect(sendToRoom).not.toHaveBeenCalled()
+  })
+
   it('does nothing when the master switch is off', () => {
-    forwardAgentStatusToMatrix({ matrixForwardSystemMessages: false }, event('working'))
+    forwardAgentStatusToMatrix(
+      { matrixEnabled: true, matrixForwardSystemMessages: false },
+      event('working')
+    )
     expect(sendToRoom).not.toHaveBeenCalled()
   })
 
@@ -62,6 +78,7 @@ describe('forwardAgentStatusToMatrix', () => {
   it('routes attention states (blocked) through the errors flag, not the status flag', () => {
     forwardAgentStatusToMatrix(
       {
+        matrixEnabled: true,
         matrixForwardSystemMessages: true,
         matrixForwardAgentStatus: true,
         matrixForwardErrors: false
@@ -72,6 +89,7 @@ describe('forwardAgentStatusToMatrix', () => {
 
     forwardAgentStatusToMatrix(
       {
+        matrixEnabled: true,
         matrixForwardSystemMessages: true,
         matrixForwardAgentStatus: false,
         matrixForwardErrors: true
@@ -84,6 +102,7 @@ describe('forwardAgentStatusToMatrix', () => {
   it('treats an interrupted done as an attention signal', () => {
     forwardAgentStatusToMatrix(
       {
+        matrixEnabled: true,
         matrixForwardSystemMessages: true,
         matrixForwardAgentStatus: false,
         matrixForwardErrors: true
@@ -97,6 +116,7 @@ describe('forwardAgentStatusToMatrix', () => {
   it('does not forward routine status when only the errors flag is on', () => {
     forwardAgentStatusToMatrix(
       {
+        matrixEnabled: true,
         matrixForwardSystemMessages: true,
         matrixForwardAgentStatus: false,
         matrixForwardErrors: true
@@ -119,7 +139,7 @@ describe('forwardAgentStatusToMatrix', () => {
 
   it('includes the summary on a blocked attention state', () => {
     forwardAgentStatusToMatrix(
-      { matrixForwardSystemMessages: true, matrixForwardErrors: true },
+      { matrixEnabled: true, matrixForwardSystemMessages: true, matrixForwardErrors: true },
       event('blocked', { lastAssistantMessage: 'Which environment should I deploy to?' })
     )
     expect(sendToRoom.mock.calls[0][0]).toContain('Which environment should I deploy to?')
