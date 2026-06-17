@@ -170,7 +170,13 @@ class MatrixService {
   // Stores the token then (re)starts against the last-known config. Returns the
   // outcome so the renderer can show success/failure in-band.
   async connect(token: string): Promise<{ ok: boolean; error?: string }> {
-    storeMatrixToken(token)
+    try {
+      storeMatrixToken(token)
+    } catch (error) {
+      // Loud but in-band: e.g. the keychain is unavailable. Surface it to the
+      // renderer instead of rejecting the IPC call.
+      return { ok: false, error: classifyMatrixError(error).message }
+    }
     const config = this.desiredConfig
     if (!this.enabled || !config) {
       // No usable config yet — store the token and let a later configure() start.

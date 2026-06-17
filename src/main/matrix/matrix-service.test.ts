@@ -85,7 +85,7 @@ async function loadServiceModule() {
   vi.doMock('electron', () => ({
     net: { fetch: vi.fn() },
     safeStorage: {
-      isEncryptionAvailable: () => false,
+      isEncryptionAvailable: () => true,
       encryptString: (v: string) => Buffer.from(v),
       decryptString: (v: Buffer) => v.toString('utf-8')
     }

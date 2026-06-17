@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
+import { existsSync, mkdtempSync, writeFileSync, mkdirSync } from 'fs'
 import { tmpdir } from 'os'
 import type * as Os from 'os'
 import { join } from 'path'
@@ -43,12 +43,12 @@ beforeEach(() => {
 })
 
 describe('Matrix credential store', () => {
-  it('stores and reads back a token (encryption unavailable → plaintext)', async () => {
+  it('refuses to store a token when safeStorage is unavailable (no plaintext fallback)', async () => {
     const store = await loadStoreModule({ encryptionAvailable: false })
-    store.storeMatrixToken('syt_token_abc')
-    expect(store.hasMatrixToken()).toBe(true)
-    expect(store.readMatrixToken()).toBe('syt_token_abc')
-    expect(readFileSync(tokenPath(), 'utf-8')).toBe('syt_token_abc')
+    expect(() => store.storeMatrixToken('syt_token_abc')).toThrow(/keychain unavailable/i)
+    // Loud refusal must not leave a plaintext credential on disk.
+    expect(existsSync(tokenPath())).toBe(false)
+    expect(store.hasMatrixToken()).toBe(false)
   })
 
   it('encrypts the token when safeStorage is available', async () => {
@@ -79,7 +79,7 @@ describe('Matrix credential store', () => {
   })
 
   it('clears the token from disk and cache', async () => {
-    const store = await loadStoreModule({ encryptionAvailable: false })
+    const store = await loadStoreModule({ encryptionAvailable: true })
     store.storeMatrixToken('syt_token')
     expect(existsSync(tokenPath())).toBe(true)
     store.clearMatrixToken()

@@ -34,15 +34,19 @@ function ensureOrcaDir(): void {
 export function storeMatrixToken(token: string): void {
   ensureOrcaDir()
   const path = getTokenPath()
-  if (safeStorage.isEncryptionAvailable()) {
-    writeFileSync(path, safeStorage.encryptString(token), { mode: 0o600 })
-  } else {
-    // Why: match linear's graceful degradation when the OS keychain is
-    // unavailable (e.g. headless Linux). The plaintext path stays readable so
-    // the adapter still works rather than silently dropping the credential.
-    console.warn('[matrix] safeStorage encryption unavailable — storing token in plaintext')
-    writeFileSync(path, token, { encoding: 'utf-8', mode: 0o600 })
+  // Why fail loud instead of a plaintext fallback: Orca is a desktop GUI app, so
+  // safeStorage is available on macOS (Keychain), Windows (DPAPI), and Linux with
+  // a keyring (Electron even uses a basic_text backend when none is present). The
+  // only case this is false is a headless/keyring-less box — a misconfiguration
+  // where silently writing the access token in plaintext would be a credential
+  // leak. Refuse and surface it in-band so the operator fixes the keyring.
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error(
+      'OS keychain unavailable — refusing to store the Matrix access token in plaintext. ' +
+        'Enable a secret service (e.g. gnome-keyring or kwallet) and reconnect.'
+    )
   }
+  writeFileSync(path, safeStorage.encryptString(token), { mode: 0o600 })
   cachedToken = token
   tokenLoadedFromDisk = true
 }
