@@ -3,6 +3,7 @@ import type { InboundMatrixMessage } from './types'
 
 const sendToRoom = vi.fn(async () => ({ ok: true as const, eventId: '$reply' }))
 const paneKeyForHandle = vi.fn<(handle: string) => string | null>()
+const paneKeyForOutboundEvent = vi.fn<(eventId: string) => string | null>()
 const hasPendingAsk = vi.fn<(paneKey: string) => boolean>()
 const resolveAsk = vi.fn<(paneKey: string, answer: string) => boolean>()
 
@@ -12,6 +13,9 @@ vi.mock('./matrix-service', () => ({
 vi.mock('./session-handle-registry', () => ({
   paneKeyForHandle: (handle: string) => paneKeyForHandle(handle)
 }))
+vi.mock('./outbound-message-session-registry', () => ({
+  paneKeyForOutboundEvent: (eventId: string) => paneKeyForOutboundEvent(eventId)
+}))
 vi.mock('./operator-ask-registry', () => ({
   hasPendingAsk: (paneKey: string) => hasPendingAsk(paneKey),
   resolveAsk: (paneKey: string, answer: string) => resolveAsk(paneKey, answer)
@@ -19,8 +23,15 @@ vi.mock('./operator-ask-registry', () => ({
 
 import { routeInbound, type RuntimeDelivery } from './inbound-router'
 
-function inbound(body: string): InboundMatrixMessage {
-  return { eventId: '$evt', roomId: '!room', sender: '@user:hs', body, ts: 0 }
+function inbound(body: string, inReplyToEventId?: string): InboundMatrixMessage {
+  return {
+    eventId: '$evt',
+    roomId: '!room',
+    sender: '@user:hs',
+    body,
+    ts: 0,
+    ...(inReplyToEventId ? { inReplyToEventId } : {})
+  }
 }
 
 function makeRuntime(overrides: Partial<RuntimeDelivery> = {}): RuntimeDelivery {
@@ -35,6 +46,10 @@ describe('routeInbound', () => {
   beforeEach(() => {
     sendToRoom.mockClear()
     paneKeyForHandle.mockReset()
+    paneKeyForOutboundEvent.mockReset()
+    // Default: the replied-to event is not a known outbound message, so the
+    // @handle path is exercised unless a test opts into the reply path.
+    paneKeyForOutboundEvent.mockReturnValue(null)
     hasPendingAsk.mockReset()
     hasPendingAsk.mockReturnValue(false)
     resolveAsk.mockReset()
@@ -125,6 +140,63 @@ describe('routeInbound', () => {
     })
     await routeInbound(runtime, inbound('@a3f9 hello'))
     expect(sendToRoom).toHaveBeenCalledWith(expect.stringContaining('Failed to deliver'), {
+      inReplyTo: '$evt'
+    })
+  })
+
+  it('routes a reply to a known outbound event to its session, no @handle needed', async () => {
+    paneKeyForOutboundEvent.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime()
+    await routeInbound(
+      runtime,
+      inbound('> <@user:hs> [orca a3f9] working\n\nrun the tests', '$out')
+    )
+    expect(paneKeyForOutboundEvent).toHaveBeenCalledWith('$out')
+    // @handle lookup must NOT be consulted — the reply relation wins.
+    expect(paneKeyForHandle).not.toHaveBeenCalled()
+    expect(runtime.sendTerminal).toHaveBeenCalledWith('term-1', {
+      text: 'run the tests',
+      enter: true
+    })
+  })
+
+  it('strips the rich-reply fallback before delivering a reply', async () => {
+    paneKeyForOutboundEvent.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('> <@user:hs> question\n\nyes do it', '$out'))
+    expect(runtime.sendTerminal).toHaveBeenCalledWith('term-1', {
+      text: 'yes do it',
+      enter: true
+    })
+  })
+
+  it('falls back to @handle parsing when the reply is to an unknown event', async () => {
+    paneKeyForOutboundEvent.mockReturnValue(null)
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('@a3f9 run the tests', '$unknown'))
+    expect(paneKeyForHandle).toHaveBeenCalledWith('a3f9')
+    expect(runtime.sendTerminal).toHaveBeenCalledWith('term-1', {
+      text: 'run the tests',
+      enter: true
+    })
+  })
+
+  it("resolves a pending ask when replying to that session's message", async () => {
+    paneKeyForOutboundEvent.mockReturnValue('tab:leaf')
+    hasPendingAsk.mockReturnValue(true)
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('> <@user:hs> proceed?\n\nyes, proceed', '$out'))
+    expect(resolveAsk).toHaveBeenCalledWith('tab:leaf', 'yes, proceed')
+    expect(runtime.sendTerminal).not.toHaveBeenCalled()
+    expect(sendToRoom).not.toHaveBeenCalled()
+  })
+
+  it('replies loudly when replying to a session that has since closed', async () => {
+    paneKeyForOutboundEvent.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime({ getAgentStatusTerminalHandleForPaneKey: vi.fn(() => undefined) })
+    await routeInbound(runtime, inbound('> <@user:hs> q\n\nhello again', '$out'))
+    expect(sendToRoom).toHaveBeenCalledWith(expect.stringContaining('no longer an active'), {
       inReplyTo: '$evt'
     })
   })

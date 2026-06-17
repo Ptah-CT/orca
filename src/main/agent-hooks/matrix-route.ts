@@ -3,6 +3,7 @@ import { getMatrixService } from '../matrix/matrix-service'
 import { formatHandlePrefix } from '../matrix/matrix-event-format'
 import { handleForPaneKey } from '../matrix/session-handle-registry'
 import { registerAsk } from '../matrix/operator-ask-registry'
+import { recordOutboundMessage } from '../matrix/outbound-message-session-registry'
 
 // JSON-returning routes for the Matrix MCP bridge, extracted from server.ts so
 // the loopback hook server's POST-only/204 core stays untouched and the
@@ -60,6 +61,8 @@ async function handleSend(res: ServerResponse, body: unknown): Promise<void> {
   const handle = handleForPaneKey(paneKey)
   const result = await getMatrixService().sendToRoom(formatHandlePrefix(handle, message))
   if (result.ok) {
+    // Track this send so an operator reply to it routes back to this session.
+    recordOutboundMessage(result.eventId, paneKey)
     writeJson(res, 200, { ok: true, handle })
     return
   }
@@ -96,6 +99,9 @@ async function handleAsk(res: ServerResponse, body: unknown): Promise<void> {
     writeJson(res, 200, { ok: false, handle, error: sent.error ?? 'Failed to send.' })
     return
   }
+  // Record the question's event id BEFORE registering the waiter so a reply to
+  // the question resolves THIS ask (the reply path looks the ask up by paneKey).
+  recordOutboundMessage(sent.eventId, paneKey)
   const outcome = await registerAsk(paneKey, timeoutMs)
   if (outcome.answered) {
     writeJson(res, 200, { ok: true, answered: true, answer: outcome.answer, handle })
