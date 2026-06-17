@@ -43,12 +43,11 @@ beforeEach(() => {
 })
 
 describe('Matrix credential store', () => {
-  it('refuses to store a token when safeStorage is unavailable (no plaintext fallback)', async () => {
+  it('stores and reads back a token at 0600 when safeStorage is unavailable', async () => {
     const store = await loadStoreModule({ encryptionAvailable: false })
-    expect(() => store.storeMatrixToken('syt_token_abc')).toThrow(/keychain unavailable/i)
-    // Loud refusal must not leave a plaintext credential on disk.
-    expect(existsSync(tokenPath())).toBe(false)
-    expect(store.hasMatrixToken()).toBe(false)
+    store.storeMatrixToken('syt_token_abc')
+    expect(store.hasMatrixToken()).toBe(true)
+    expect(store.readMatrixToken()).toBe('syt_token_abc')
   })
 
   it('encrypts the token when safeStorage is available', async () => {

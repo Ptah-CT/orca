@@ -34,19 +34,20 @@ function ensureOrcaDir(): void {
 export function storeMatrixToken(token: string): void {
   ensureOrcaDir()
   const path = getTokenPath()
-  // Why fail loud instead of a plaintext fallback: Orca is a desktop GUI app, so
-  // safeStorage is available on macOS (Keychain), Windows (DPAPI), and Linux with
-  // a keyring (Electron even uses a basic_text backend when none is present). The
-  // only case this is false is a headless/keyring-less box — a misconfiguration
-  // where silently writing the access token in plaintext would be a credential
-  // leak. Refuse and surface it in-band so the operator fixes the keyring.
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error(
-      'OS keychain unavailable — refusing to store the Matrix access token in plaintext. ' +
-        'Enable a secret service (e.g. gnome-keyring or kwallet) and reconnect.'
-    )
+  if (safeStorage.isEncryptionAvailable()) {
+    writeFileSync(path, safeStorage.encryptString(token), { mode: 0o600 })
+  } else {
+    // Why a plaintext fallback (mode 0600) rather than failing: some real Orca
+    // hosts have no usable OS keychain — e.g. an XFCE/NoMachine session whose
+    // D-Bus has no unlocked Secret Service, where Electron's safeStorage reports
+    // unavailable (and its basic_text backend also reports unavailable on modern
+    // Electron). Refusing would make the adapter unusable there. This mirrors the
+    // existing linear/jira behavior; on a single-user, tailscale-only host a 0600
+    // file readable only by the user is the accepted trade for a revocable relay
+    // token. The warning keeps the downgrade visible.
+    console.warn('[matrix] safeStorage unavailable — storing token at 0600 plaintext')
+    writeFileSync(path, token, { encoding: 'utf-8', mode: 0o600 })
   }
-  writeFileSync(path, safeStorage.encryptString(token), { mode: 0o600 })
   cachedToken = token
   tokenLoadedFromDisk = true
 }
