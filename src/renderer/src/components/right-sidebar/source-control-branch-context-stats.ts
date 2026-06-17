@@ -105,7 +105,7 @@ export function buildSourceControlBranchContextStats({
   if (stats.length === 0) {
     stats.push({
       key: 'even',
-      label: 'even',
+      label: translate("auto.components.right.sidebar.source.control.branch.context.stats.1381db635b", "even"),
       title: translate(
         'auto.components.right.sidebar.SourceControl.e9c2a5d416',
         'Even with {{value0}}',

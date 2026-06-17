@@ -21,6 +21,7 @@ const BASE_DRAFT: AutomationDraft = {
   time: '09:00',
   dayOfWeek: '1',
   customSchedule: '',
+  scheduleEnabled: true,
   missedRunGraceMinutes: '720',
   scheduleWarning: null,
   webhookEnabled: true,

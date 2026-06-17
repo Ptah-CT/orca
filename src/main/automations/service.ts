@@ -9,6 +9,7 @@ import type {
   AutomationWebhookDelivery
 } from '../../shared/automations-types'
 import { isWebhookTriggerEnabled } from '../../shared/automation-webhook'
+import { isScheduledAutomationDue } from '../../shared/automation-schedule'
 import { isFinalAutomationRunStatus } from '../../shared/automation-run-status'
 import type { ClaudeUsageStore } from '../claude-usage/store'
 import type { CodexUsageStore } from '../codex-usage/store'
@@ -186,7 +187,7 @@ export class AutomationService {
     try {
       const now = Date.now()
       for (const automation of this.store.listAutomations()) {
-        if (!automation.enabled || automation.nextRunAt > now) {
+        if (!isScheduledAutomationDue(automation, now)) {
           continue
         }
         await this.evaluateAutomation(automation, now)

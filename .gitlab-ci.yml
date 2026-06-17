@@ -1,0 +1,151 @@
+# ============================================================
+# xinfty review pipeline — orca (TypeScript/Electron fork)
+# Runner: bootstrap shell-executor (group runner, tag `xinfty-shell`)
+#
+# Ported from the charizard pipeline, trimmed to what applies to a TS/Electron
+# repo: the three language-agnostic LLM reviewers (claude/opencode/agy) plus
+# shellcheck. The Python jobs (pytest/ruff) are intentionally dropped — orca is
+# verified locally via `pnpm typecheck` + `pnpm lint` + `vitest` (a pnpm-install
+# CI gate would be heavy on the shared shell runner and is out of scope here).
+#
+# DOKTRIN: FAIL FAST & LOUD.
+#   - Tool-/Infra-Fehler (fehlender Key, Crash, kaputtes JSON, Netz) CRASHEN den
+#     Job — NIE stilles `exit 0` / `|| true`.
+#   - Inhaltliche Findings BLOCKIEREN den MR:
+#       * shellcheck: -fail-level=error -> rote Pipeline
+#       * claude/opencode/agy: CRITICAL- ODER HIGH-Finding -> exit 1 (naives Gate,
+#         keine Konsens-/Verify-Schicht — Halluzinationen werden im Reviewer-Prompt
+#         an der Wurzel verhindert, nicht weggevotet).
+#   - KEIN `allow_failure: true`. Ein Fehler ist sichtbar und blockiert.
+#
+# Alle Jobs laufen NATIV auf dem Runner-Host — kein Docker, kein image:, kein
+# pip/apt/pnpm install. Tooling ist vorinstalliert:
+#   shellcheck -> /usr/bin/shellcheck
+#   reviewdog  -> /usr/local/bin/reviewdog              (>= v0.21.0)
+#   claude     -> /xinfty/srv/node/v25.2.1/bin/claude   (Runner-OAuth-Login)
+#   opencode   -> /xinfty/srv/node/v25.2.1/bin/opencode (Bifrost-Gateway)
+#   agy        -> ~/.local/bin/agy                      (Antigravity-OAuth)
+#   python3    -> /xinfty/srv/python/current/bin/python3 (llm_review.sh JSON)
+#
+# Requires CI/CD variables (masked, PROJEKT-level):
+#   REVIEWDOG_GITLAB_API_TOKEN  - api scope, Reporter+ — shellcheck-reviewdog poster.
+#   CLAUDE_GITLAB_TOKEN / OPENCODE_GITLAB_TOKEN / AGY_GITLAB_TOKEN - je api-scope-Token
+#                                 EIGENER Service-Accounts (claude/opencode/antigravity,
+#                                 bot=true, Reporter). Jeder LLM-Reviewer reicht seinen
+#                                 als MR_NOTE_TOKEN.
+# ============================================================
+
+stages:
+  - review
+
+# Nur auf Merge-Requests — keine push-Pipelines.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+variables:
+  # Native Tool-Pfade in den PATH heben (shell-executor erbt nur Minimal-Env).
+  PATH: "/xinfty/srv/python/current/bin:/xinfty/srv/node/current/bin:/usr/local/bin:/usr/bin:/bin"
+
+# --- Shell: shellcheck ---------------------------------------
+# FAIL-LOUD: shellcheck-Errors machen die Pipeline rot (-fail-level=error).
+shellcheck:
+  stage: review
+  tags:
+    - xinfty-shell
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - |
+      set -euo pipefail
+      reviewdog -version
+      # shellcheck gibt exit 1 bei FINDINGS (auch warnings) — normal, darf den Job
+      # NICHT roeten. Ueber rot/gruen entscheidet allein reviewdog -fail-level=error.
+      # Ein ECHTER shellcheck-Crash (exit >=2: Datei fehlt, bad flag, nicht
+      # installiert) MUSS laut sein. KEIN xargs (mappt exits auf 123 und
+      # verschleiert die severity) — Dateien per read-array direkt als argv.
+      mapfile -t sh_files < <(git ls-files '*.sh' '*.bash')
+      if [ "${#sh_files[@]}" -gt 0 ]; then
+        set +e
+        sc_out=$(shellcheck -f gcc "${sh_files[@]}" 2>&1)
+        rc=$?
+        set -e
+        if [ "${rc}" -ge 2 ]; then
+          echo "[shellcheck] FATAL: shellcheck exit ${rc} (Tool-Fehler, kein Finding):" >&2
+          printf '%s\n' "${sc_out}" >&2
+          exit "${rc}"
+        fi
+        printf '%s\n' "${sc_out}" \
+          | reviewdog -efm="%f:%l:%c: %t%*[a-z]: %m" \
+              -name="shellcheck" \
+              -reporter=gitlab-mr-discussion \
+              -filter-mode=added \
+              -fail-level=error \
+              -level=warning
+      else
+        echo "[shellcheck] keine .sh/.bash Dateien — nichts zu pruefen."
+      fi
+  allow_failure: false
+
+# --- Semantische Reviewer: claude-code + opencode + agy ----------------------
+# SINGLE-SHOT (ganzer MR-Diff im Prompt, EINE Antwort, kein Agent-Loop), CLIs
+# auf dem Runner bereits angemeldet, read-only + wall-clock timeout. FAIL-LOUD:
+# Engine-Crash/keine Findings/HTTP!=201 -> Job crasht; CRITICAL/HIGH -> exit 1.
+# Logik im shared Runner-Skript ci/review/llm_review.sh.
+claude-review:
+  stage: review
+  tags:
+    - xinfty-shell
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  variables:
+    CLAUDE_REVIEW_MODEL: "sonnet"
+    REVIEW_WALL_SECONDS: "600"
+    # Größerer Diff-Guard als der 200k-Default: ein TS/Electron-MR kann groß sein.
+    REVIEW_DIFF_MAX_BYTES: "400000"
+    MR_NOTE_TOKEN: "$CLAUDE_GITLAB_TOKEN"
+  script:
+    - |
+      set -euo pipefail
+      export BASE_SHA="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      export HEAD_SHA="${CI_COMMIT_SHA:-HEAD}"
+      bash ci/review/llm_review.sh claude
+  allow_failure: false
+
+opencode-review:
+  stage: review
+  tags:
+    - xinfty-shell
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  variables:
+    REVIEW_WALL_SECONDS: "600"
+    REVIEW_DIFF_MAX_BYTES: "400000"
+    MR_NOTE_TOKEN: "$OPENCODE_GITLAB_TOKEN"
+  script:
+    - |
+      set -euo pipefail
+      export BASE_SHA="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      export HEAD_SHA="${CI_COMMIT_SHA:-HEAD}"
+      bash ci/review/llm_review.sh opencode
+  allow_failure: false
+
+# ⚠ Automatisierte Antigravity-Nutzung birgt ein Google-ToS-Bann-Risiko —
+#   etabliertes, unkritisches Konto verwenden (siehe ci/review/README.md).
+agy-review:
+  stage: review
+  tags:
+    - xinfty-shell
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  variables:
+    REVIEW_WALL_SECONDS: "600"
+    REVIEW_DIFF_MAX_BYTES: "400000"
+    MR_NOTE_TOKEN: "$AGY_GITLAB_TOKEN"
+  script:
+    - |
+      set -euo pipefail
+      export BASE_SHA="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      export HEAD_SHA="${CI_COMMIT_SHA:-HEAD}"
+      bash ci/review/llm_review.sh agy
+  allow_failure: false

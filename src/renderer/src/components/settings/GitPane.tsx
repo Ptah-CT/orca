@@ -7,6 +7,7 @@ import { getGitPaneSearchEntries } from './git-search'
 import { SearchableSetting } from './SearchableSetting'
 import { matchesSettingsSearch } from './settings-search'
 import { AutoRenameBranchFromWorkSetting } from './AutoRenameBranchFromWorkSetting'
+import { WorkItemLaunchSettings } from './WorkItemLaunchSettings'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID,
@@ -208,6 +209,11 @@ export function GitPane({
         settingsSearchQuery={searchQuery}
       />
     ) : null,
+    <WorkItemLaunchSettings
+      key="work-item-launch"
+      settings={settings}
+      updateSettings={updateSettings}
+    />,
     matchesSettingsSearch(searchQuery, {
       title: translate('auto.components.settings.GitPane.e02ea23a32', 'Orca Attribution'),
       description: translate(

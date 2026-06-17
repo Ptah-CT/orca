@@ -600,6 +600,9 @@
         "devRulesDescription": "Coding principles and additive system messages for agents, scoped globally or per project.",
         "hermesInstancesTitle": "Hermes Instances",
         "hermesInstancesDescription": "Define Hermes instances by name and home path, and pick the active one Orca operates against."
+      },
+      "useGitLabAssigneeAutoStart": {
+        "0292589993": "Auto-start: could not load GitLab issues for \"{{value0}}\" — {{value1}}"
       }
     },
     "components": {
@@ -7946,6 +7949,20 @@
           "providerHost": "Provider host",
           "providerAccounts": "Credentials and account checks belong to the local client or selected remote server that owns the provider integration."
         },
+        "WorkItemLaunchSettings": {
+          "submit_title": "Submit work-item prompt on launch",
+          "submit_desc": "When starting work from an issue or PR, send the linked context as the agent’s first turn instead of leaving it pre-filled for you to submit.",
+          "autostart_title": "Auto-start GitLab issues by assignee",
+          "autostart_desc": "Watch your GitLab repos and automatically start work on open issues assigned to a chosen user — the same as selecting the issue and starting it yourself.",
+          "autostart_enable": "Enable auto-start",
+          "autostart_enable_desc": "Requires an assignee handle below. Each matching issue is started once; the prompt is always submitted so it runs unattended.",
+          "autostart_assignee": "Assignee handle",
+          "autostart_assignee_desc": "GitLab username (without @) whose newly-assigned open issues are auto-started.",
+          "autostart_assignee_ph": "orca",
+          "autostart_interval": "Check interval",
+          "autostart_interval_desc": "How often Orca polls GitLab for newly-assigned issues.",
+          "autostart_interval_suffix": "seconds"
+        },
         "DevRulesList": {
           "scopeGlobal": "Global",
           "scopeMissing": "Missing project",
@@ -8789,6 +8806,13 @@
                   "8c6d15a07d": "Create PR",
                   "d37e68f61d": "Preparing branch for review…",
                   "c72e5e65d1": "Prepare this branch and create a {{value0}}"
+                }
+              },
+              "branch": {
+                "context": {
+                  "stats": {
+                    "1381db635b": "even"
+                  }
                 }
               }
             }
@@ -10960,7 +10984,11 @@
           "e46c1aa9ad": "Create",
           "a9d9dccf77": "Save",
           "777548c2d6": "Save Changes",
-          "ff5db28639": "existing"
+          "ff5db28639": "existing",
+          "753c8430d7": "Schedule paused — the automation only runs from a webhook or a manual run.",
+          "46db335b53": "Runs automatically on the schedule above.",
+          "d121dcf2de": "On",
+          "3d14e63f84": "Off"
         },
         "AutomationEditorDialogHeader": {
           "31f9253920": "Use template",
@@ -11506,6 +11534,42 @@
           "91b5c8d7e6": "GitLab"
         }
       }
+    }
+  },
+  "matrix": {
+    "settings": {
+      "section_title": "Matrix adapter",
+      "section_desc": "Forward agent and system messages to a Matrix room and route replies back to sessions.",
+      "loading": "Loading settings…",
+      "connect_failed": "Connect failed",
+      "connected_as": "Connected as {{value0}}",
+      "connected": "Connected",
+      "disconnected": "Not connected",
+      "enable_label": "Enable Matrix adapter",
+      "enable_desc": "Connect Orca to a Matrix room to forward messages and route replies back to sessions.",
+      "homeserver_label": "Homeserver",
+      "homeserver_desc": "Base URL of the Matrix homeserver.",
+      "homeserver_ph": "https://matrix.example.org",
+      "user_label": "User ID",
+      "user_desc": "The Matrix account Orca posts as.",
+      "user_ph": "@orca:example.org",
+      "room_label": "Room ID",
+      "room_desc": "The room messages are forwarded to and read from.",
+      "room_ph": "!roomid:example.org",
+      "token_label": "Access token",
+      "token_ph": "syt_…",
+      "connect": "Connect",
+      "disconnect": "Disconnect",
+      "test_label": "Send test message",
+      "test_desc": "Post a test message to the configured room to verify the connection.",
+      "test_button": "Send test",
+      "test_ok": "Test message sent.",
+      "forward_system_label": "Forward system messages",
+      "forward_system_desc": "Send Orca system events (agent status, errors) to the Matrix room.",
+      "forward_agent_status_label": "Forward agent status",
+      "forward_agent_status_desc": "Include working / blocked / waiting / done status changes.",
+      "forward_errors_label": "Forward errors",
+      "forward_errors_desc": "Include agent and session error events."
     }
   }
 }
