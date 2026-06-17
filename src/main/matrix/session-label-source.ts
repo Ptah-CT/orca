@@ -53,7 +53,18 @@ export function registerSpeakingHandle(
   if (ensuredPaneKeys.has(paneKey)) {
     return undefined
   }
-  const handle = registerSessionHandle(paneKey, resolveSessionLabel(store, worktreeId))
+  const label = resolveSessionLabel(store, worktreeId)
+  if (!label) {
+    // No worktree/repo name resolved yet — the metadata may not be in the store
+    // on the very first status event, or the session may have no worktree at all.
+    // Do NOT mint a fallback slug here: handles are stable once persisted, so a
+    // slug minted now would permanently shadow the speaking name. Leave the pane
+    // key unregistered so a later event (once the label is known) still mints the
+    // speaking handle; on-demand callers (handleForPaneKey) mint a slug only if
+    // they genuinely need one before any label is available.
+    return undefined
+  }
+  const handle = registerSessionHandle(paneKey, label)
   ensuredPaneKeys.add(paneKey)
   return handle
 }

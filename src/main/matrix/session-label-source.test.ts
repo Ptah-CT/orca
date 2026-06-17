@@ -74,9 +74,21 @@ describe('registerSpeakingHandle', () => {
     expect(paneKeyForHandle('matrix-adapter')).toBe('tab:leaf')
   })
 
-  it('falls back to a deterministic slug when no label resolves', () => {
-    const handle = registerSpeakingHandle(makeStore(), 'tab:leaf', undefined)
-    expect(handle).toMatch(/^[0-9a-z]+$/)
+  it('does not register (or mint a fallback slug) when no label resolves yet', () => {
+    // A fallback minted here would be persisted and permanently shadow the
+    // speaking name; leave the session unregistered so a later event can name it.
+    expect(registerSpeakingHandle(makeStore(), 'tab:leaf', undefined)).toBeUndefined()
+    expect(paneKeyForHandle('tab')).toBeNull()
+  })
+
+  it('names a session on a later event once the label becomes available', () => {
+    let name: string | undefined
+    const store = makeStore({ getWorktreeMeta: () => (name ? { displayName: name } : undefined) })
+    // First event: metadata not loaded yet → unregistered.
+    expect(registerSpeakingHandle(store, 'tab:leaf', WORKTREE_ID)).toBeUndefined()
+    // Later event: label now resolves → speaking handle minted.
+    name = 'matrix-adapter'
+    expect(registerSpeakingHandle(store, 'tab:leaf', WORKTREE_ID)).toBe('matrix-adapter')
   })
 
   it('skips re-registration for an already-ensured pane key this run', () => {

@@ -33,7 +33,9 @@ function registryPath(): string {
 // Null-prototype map so a handle that happens to spell an Object.prototype member
 // (`constructor`, `toString`, `valueOf`, …) can't read an inherited value:
 // `map[handle]` is then strictly own-key-or-undefined. Also hardens lookups
-// against prototype pollution from a tampered registry file.
+// against prototype pollution from a tampered registry file. The registry schema
+// is a flat string→string map, so a shallow re-key is sufficient — there are no
+// nested objects to sanitize.
 function asNullProtoMap(source: Record<string, string>): Record<string, string> {
   return Object.assign(Object.create(null) as Record<string, string>, source)
 }
