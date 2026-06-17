@@ -247,6 +247,17 @@ class MatrixService {
     return client.sendMessage(body, opts)
   }
 
+  // Posts an emoji reaction (annotation) on an existing room event — used to
+  // acknowledge receipt of an inbound operator message.
+  async sendReaction(targetEventId: string, emoji: string): Promise<OutboundResult> {
+    await this.pending
+    const client = this.client
+    if (!client) {
+      return { ok: false, error: this.lastError ?? 'Matrix client is not running' }
+    }
+    return client.sendReaction(targetEventId, emoji)
+  }
+
   // Registers an inbound listener. Returns an unsubscribe function. Listeners are
   // fanned out to for every inbound room message.
   onInbound(listener: InboundListener): () => void {

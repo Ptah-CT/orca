@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboundMatrixMessage } from './types'
 
 const sendToRoom = vi.fn(async () => ({ ok: true as const, eventId: '$reply' }))
+const sendReaction = vi.fn(async () => ({ ok: true as const, eventId: '$react' }))
 const paneKeyForHandle = vi.fn<(handle: string) => string | null>()
 const paneKeyForOutboundEvent = vi.fn<(eventId: string) => string | null>()
 const hasPendingAsk = vi.fn<(paneKey: string) => boolean>()
 const resolveAsk = vi.fn<(paneKey: string, answer: string) => boolean>()
 
 vi.mock('./matrix-service', () => ({
-  getMatrixService: () => ({ sendToRoom, onInbound: vi.fn() })
+  getMatrixService: () => ({ sendToRoom, sendReaction, onInbound: vi.fn() })
 }))
 vi.mock('./session-handle-registry', () => ({
   paneKeyForHandle: (handle: string) => paneKeyForHandle(handle)
@@ -45,6 +46,7 @@ function makeRuntime(overrides: Partial<RuntimeDelivery> = {}): RuntimeDelivery 
 describe('routeInbound', () => {
   beforeEach(() => {
     sendToRoom.mockClear()
+    sendReaction.mockClear()
     paneKeyForHandle.mockReset()
     paneKeyForOutboundEvent.mockReset()
     // Default: the replied-to event is not a known outbound message, so the
@@ -91,6 +93,8 @@ describe('routeInbound', () => {
       enter: true
     })
     expect(sendToRoom).not.toHaveBeenCalled()
+    // Receipt acknowledgement: a reaction on the operator's message.
+    expect(sendReaction).toHaveBeenCalledWith('$evt', '✅')
   })
 
   it('does not deliver an empty body', async () => {
