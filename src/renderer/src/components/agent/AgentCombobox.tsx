@@ -24,6 +24,10 @@ import {
 import { cn } from '@/lib/utils'
 import type { TuiAgent } from '../../../../shared/types'
 import {
+  HERMES_INSTANCE_BASE_AGENT,
+  type HermesInstanceAgentEntry
+} from '../../../../shared/hermes-instance-agent'
+import {
   createAgentComboboxCommandState,
   resolveAgentComboboxCommandState,
   updateAgentComboboxCommandValue
@@ -37,6 +41,11 @@ type AgentComboboxProps = {
   value: TuiAgent | null
   onValueChange: (agent: TuiAgent | null) => void
   onValueSelected?: (agent: TuiAgent | null) => void
+  /** Issue #9: configured Hermes instances surface as dedicated rows that
+   *  resolve to the base `hermes` agent plus a pinned instance id. */
+  hermesInstances?: HermesInstanceAgentEntry[]
+  selectedHermesInstanceId?: string | null
+  onSelectHermesInstance?: (instanceId: string | null) => void
   onOpenManageAgents?: () => void
   /** Current saved default agent preference. Used to render a subtle "default"
    *  indicator in the list and to tell which right-click menu item is the
@@ -116,6 +125,9 @@ export default function AgentCombobox({
   value,
   onValueChange,
   onValueSelected,
+  hermesInstances,
+  selectedHermesInstanceId = null,
+  onSelectHermesInstance,
   onOpenManageAgents,
   defaultAgent,
   onSetDefault,
@@ -123,6 +135,12 @@ export default function AgentCombobox({
   onTriggerEnter,
   allowNarrowTrigger = false
 }: AgentComboboxProps): React.JSX.Element {
+  // Why: the displayed label for a Hermes instance row composes the base agent
+  // name with the instance name so the closed trigger and list rows match.
+  const hermesInstanceLabel = useCallback(
+    (entry: HermesInstanceAgentEntry): string => `Hermes — ${entry.label}`,
+    []
+  )
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   // Why: controlled cmdk selection so hovering the footer (which lives outside
@@ -139,6 +157,23 @@ export default function AgentCombobox({
   )
   const filteredAgents = useMemo(() => searchAgentPickerEntries(agents, query), [agents, query])
   const blankMatchesQuery = useMemo(() => agentPickerBlankTerminalMatches(query), [query])
+  const selectedHermesInstance = useMemo<HermesInstanceAgentEntry | null>(
+    () =>
+      selectedHermesInstanceId
+        ? (hermesInstances?.find((entry) => entry.instanceId === selectedHermesInstanceId) ?? null)
+        : null,
+    [hermesInstances, selectedHermesInstanceId]
+  )
+  const filteredHermesInstances = useMemo<HermesInstanceAgentEntry[]>(() => {
+    const entries = hermesInstances ?? []
+    const normalizedQuery = query.trim().toLowerCase()
+    if (!normalizedQuery) {
+      return entries
+    }
+    return entries.filter((entry) =>
+      hermesInstanceLabel(entry).toLowerCase().includes(normalizedQuery)
+    )
+  }, [hermesInstances, query, hermesInstanceLabel])
   const activeCommandValue = getAgentPickerCommandValue({
     blankValue: BLANK_VALUE,
     blankMatchesQuery,
@@ -211,12 +246,26 @@ export default function AgentCombobox({
 
   const handleSelect = useCallback(
     (nextValue: TuiAgent | null) => {
+      // Why: picking a catalog agent or Blank clears any pinned Hermes instance
+      // so the two selection concepts never disagree.
+      onSelectHermesInstance?.(null)
       onValueChange(nextValue)
       setOpen(false)
       setQuery('')
       onValueSelected?.(nextValue)
     },
-    [onValueChange, onValueSelected]
+    [onValueChange, onValueSelected, onSelectHermesInstance]
+  )
+
+  const handleSelectHermesInstance = useCallback(
+    (instanceId: string) => {
+      onSelectHermesInstance?.(instanceId)
+      onValueChange(HERMES_INSTANCE_BASE_AGENT)
+      setOpen(false)
+      setQuery('')
+      onValueSelected?.(HERMES_INSTANCE_BASE_AGENT)
+    },
+    [onSelectHermesInstance, onValueChange, onValueSelected]
   )
 
   // Why: mirror RepoCombobox's trigger-keydown handling — the button-style
@@ -280,7 +329,12 @@ export default function AgentCombobox({
             )}
             data-agent-combobox-root="true"
           >
-            {selectedAgent ? (
+            {selectedHermesInstance ? (
+              <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+                <AgentIcon agent={HERMES_INSTANCE_BASE_AGENT} />
+                <span className="truncate">{hermesInstanceLabel(selectedHermesInstance)}</span>
+              </span>
+            ) : selectedAgent ? (
               <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
                 <AgentIcon agent={selectedAgent.id} />
                 <span className="truncate">{selectedAgent.label}</span>
@@ -344,12 +398,29 @@ export default function AgentCombobox({
                 renderItem({
                   key: agent.id,
                   itemValue: agent.id,
-                  isChecked: value === agent.id,
+                  // Why: when a Hermes instance is pinned the generic 'hermes'
+                  // row must not also read as checked (value is still 'hermes').
+                  isChecked:
+                    value === agent.id &&
+                    !(agent.id === HERMES_INSTANCE_BASE_AGENT && selectedHermesInstance !== null),
                   isDefault: defaultAgent === agent.id,
                   onSelect: () => handleSelect(agent.id),
                   onSetDefault: onSetDefault ? () => onSetDefault(agent.id) : undefined,
                   icon: <AgentIcon agent={agent.id} />,
                   label: agent.label
+                })
+              )}
+              {filteredHermesInstances.map((entry) =>
+                renderItem({
+                  key: entry.selectionId,
+                  itemValue: entry.selectionId,
+                  isChecked:
+                    value === HERMES_INSTANCE_BASE_AGENT &&
+                    selectedHermesInstanceId === entry.instanceId,
+                  isDefault: false,
+                  onSelect: () => handleSelectHermesInstance(entry.instanceId),
+                  icon: <AgentIcon agent={HERMES_INSTANCE_BASE_AGENT} />,
+                  label: hermesInstanceLabel(entry)
                 })
               )}
             </CommandList>

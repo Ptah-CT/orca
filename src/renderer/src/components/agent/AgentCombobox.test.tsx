@@ -19,6 +19,29 @@ describe('AgentCombobox', () => {
     expect(markup).toContain('flex-1')
   })
 
+  it('shows the pinned Hermes instance label on the trigger instead of the generic agent', () => {
+    const markup = renderToStaticMarkup(
+      <AgentCombobox
+        agents={AGENT_CATALOG}
+        value="hermes"
+        onValueChange={vi.fn()}
+        hermesInstances={[
+          {
+            selectionId: 'hermes-instance:one',
+            instanceId: 'one',
+            label: 'Personal',
+            home: '/home/me/.hermes',
+            connectionId: null
+          }
+        ]}
+        selectedHermesInstanceId="one"
+      />
+    )
+
+    // Why: a pinned instance must read as "Hermes — <name>", not the bare agent.
+    expect(markup).toContain('Hermes — Personal')
+  })
+
   it('uses the bundled OpenClaude favicon crop instead of Claude or GitHub artwork', () => {
     const markup = renderToStaticMarkup(<AgentIcon agent="openclaude" />)
 

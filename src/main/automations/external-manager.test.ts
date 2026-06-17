@@ -75,6 +75,93 @@ describe('listExternalAutomationManagers', () => {
     expect(settled).toBe(true)
     await expect(promise).resolves.toEqual([])
   })
+
+  it('surfaces a dedicated manager per configured local Hermes instance', async () => {
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({
+        hermesInstances: [
+          { id: 'personal', name: 'Personal', home: '' },
+          // Skipped: blank name (half-filled draft).
+          { id: 'draft', name: '   ', home: '/x' }
+        ]
+      })
+    } as unknown as Store)
+
+    const instanceManager = managers.find((manager) => manager.id === 'hermes:instance:personal')
+    expect(instanceManager).toMatchObject({
+      id: 'hermes:instance:personal',
+      provider: 'hermes',
+      label: 'Hermes — Personal',
+      target: { type: 'local' }
+    })
+    expect(managers.some((manager) => manager.id === 'hermes:instance:draft')).toBe(false)
+  })
+
+  it('makes a local instance pinned to a non-active home read-only', async () => {
+    // Why (issue #9): local mutations always hit the active home, so a manager
+    // for a different home must not advertise canManage and would otherwise write
+    // the active home's job list.
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({
+        hermesInstances: [
+          { id: 'staging', name: 'Staging', home: '/tmp/not-the-active-hermes-home' }
+        ]
+      })
+    } as unknown as Store)
+
+    const instanceManager = managers.find((manager) => manager.id === 'hermes:instance:staging')
+    expect(instanceManager).toMatchObject({
+      id: 'hermes:instance:staging',
+      target: { type: 'local' },
+      canManage: false
+    })
+    expect(instanceManager?.error).toMatch(/read-only/i)
+  })
+
+  it('routes an instance bound to a connected SSH target through its relay', async () => {
+    // Why: covers the happy-path wiring (connectionId → matching target →
+    // listRemoteManager) that the missing-connection test does not exercise.
+    const request = vi.fn().mockResolvedValue({ jobs: [], hermesAvailable: true })
+    vi.mocked(getActiveMultiplexer).mockReturnValue({
+      isDisposed: () => false,
+      request
+    } as unknown as ReturnType<typeof getActiveMultiplexer>)
+
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [{ id: 'devbox', label: 'Dev box', host: 'h', port: 22, username: 'u' }],
+      getSettings: () => ({
+        hermesInstances: [{ id: 'work', name: 'Work bot', home: '', connectionId: 'devbox' }]
+      })
+    } as unknown as Store)
+
+    expect(managers.find((manager) => manager.id === 'hermes:instance:work')).toMatchObject({
+      id: 'hermes:instance:work',
+      provider: 'hermes',
+      label: 'Hermes — Work bot',
+      target: { type: 'ssh', connectionId: 'devbox' },
+      status: 'available',
+      canManage: true
+    })
+    expect(request).toHaveBeenCalledWith('externalAutomations.list', { provider: 'hermes' })
+  })
+
+  it('marks an instance bound to a missing SSH connection as unavailable', async () => {
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({
+        hermesInstances: [{ id: 'work', name: 'Work bot', home: '', connectionId: 'devbox' }]
+      })
+    } as unknown as Store)
+
+    expect(managers.find((manager) => manager.id === 'hermes:instance:work')).toMatchObject({
+      id: 'hermes:instance:work',
+      status: 'unavailable',
+      canManage: false,
+      target: { type: 'ssh', connectionId: 'devbox' }
+    })
+  })
 })
 
 describe('mapHermesJobs', () => {

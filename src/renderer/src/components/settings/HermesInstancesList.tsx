@@ -38,12 +38,14 @@ function HermesInstanceActiveToggle({
 function HermesInstanceRow({
   instance,
   active,
+  connectionLabel,
   onActivate,
   onEdit,
   onRemove
 }: {
   instance: HermesInstance
   active: boolean
+  connectionLabel: string | null
   onActivate: (instance: HermesInstance) => void
   onEdit: (instance: HermesInstance) => void
   onRemove: (instance: HermesInstance) => void
@@ -82,6 +84,9 @@ function HermesInstanceRow({
           ) : null}
         </div>
         <div className="truncate font-mono text-xs text-foreground/70">{homeLabel}</div>
+        {connectionLabel ? (
+          <div className="truncate text-xs text-muted-foreground">{connectionLabel}</div>
+        ) : null}
       </div>
       <Button
         type="button"
@@ -117,12 +122,15 @@ function HermesInstanceRow({
 export function HermesInstancesList({
   instances,
   activeInstanceId,
+  connectionLabels,
   onActivate,
   onEdit,
   onRemove
 }: {
   instances: HermesInstance[]
   activeInstanceId: string | null
+  /** Map of SshTarget id → display label, for showing the bound connection. */
+  connectionLabels: Record<string, string>
   onActivate: (instance: HermesInstance) => void
   onEdit: (instance: HermesInstance) => void
   onRemove: (instance: HermesInstance) => void
@@ -143,6 +151,21 @@ export function HermesInstancesList({
               key={instance.id}
               instance={instance}
               active={instance.id === activeInstanceId}
+              connectionLabel={
+                instance.connectionId
+                  ? connectionLabels[instance.connectionId]
+                    ? translate(
+                        'auto.components.settings.HermesInstancesList.connection',
+                        'SSH: {{value0}}',
+                        { value0: connectionLabels[instance.connectionId] }
+                      )
+                    : translate(
+                        'auto.components.settings.HermesInstancesList.connectionMissing',
+                        'SSH: {{value0}} (not connected)',
+                        { value0: instance.connectionId }
+                      )
+                  : null
+              }
               onActivate={onActivate}
               onEdit={onEdit}
               onRemove={onRemove}

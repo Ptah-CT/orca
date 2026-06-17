@@ -307,6 +307,9 @@ export type FolderWorkspace = {
   manualOrder?: number
   workspaceStatus?: WorkspaceStatus
   createdWithAgent?: TuiAgent
+  /** Companion to createdWithAgent (issue #9): the Hermes instance this
+   *  workspace was launched with, when the base agent is 'hermes'. */
+  createdWithHermesInstanceId?: string | null
   pendingFirstAgentMessageRename?: boolean
   firstAgentMessageRenameError?: string | null
   lastActivityAt: number
@@ -465,6 +468,8 @@ export type Worktree = {
    *  seed a replacement terminal if the user later reopens the worktree after
    *  closing every visible surface. */
   createdWithAgent?: TuiAgent
+  /** See {@link Worktree.createdWithHermesInstanceId}. */
+  createdWithHermesInstanceId?: string | null
   /** True while an auto-named workspace is waiting for the first agent message
    *  to drive the branch/title rename. */
   pendingFirstAgentMessageRename?: boolean
@@ -545,6 +550,8 @@ export type WorktreeMeta = {
   createdAt?: number
   /** See {@link Worktree.createdWithAgent}. Persisted to orca-data.json. */
   createdWithAgent?: TuiAgent
+  /** See {@link Worktree.createdWithHermesInstanceId}. Persisted to orca-data.json. */
+  createdWithHermesInstanceId?: string | null
   /** See {@link Worktree.pendingFirstAgentMessageRename}. */
   pendingFirstAgentMessageRename?: boolean
   /** See {@link Worktree.firstAgentMessageRenameError}. */
@@ -1925,6 +1932,8 @@ export type CreateWorktreeArgs = {
   parentWorkspace?: WorkspaceKey
   /** Agent selected in the create surface. Omitted for blank-shell creates. */
   createdWithAgent?: TuiAgent
+  /** Companion to createdWithAgent (issue #9): the chosen Hermes instance id. */
+  createdWithHermesInstanceId?: string | null
   /** Set when the renderer knows this auto-generated branch should be renamed
    *  from the first agent message. */
   pendingFirstAgentMessageRename?: boolean
@@ -2303,6 +2312,10 @@ export type HermesInstance = {
   /** HERMES_HOME for this instance. Empty string = engine default (~/.hermes,
    *  or $HERMES_HOME when set in the environment). */
   home: string
+  /** SshTarget id this instance lives on (issue #9). Empty/undefined = local.
+   *  When set, Orca runs the instance's agent and discovers its automations over
+   *  that connected SSH host instead of the local machine. */
+  connectionId?: string | null
 }
 
 export type OpenInApplication = {
@@ -2605,6 +2618,10 @@ export type GlobalSettings = {
    *  - 'blank': blank terminal (no agent launched)
    *  - TuiAgent: a specific agent id */
   defaultTuiAgent: TuiAgent | 'blank' | null
+  /** Companion to `defaultTuiAgent` (issue #9): when the default is a configured
+   *  Hermes instance, the base agent stays 'hermes' and this pins which instance.
+   *  Null for the generic Hermes agent or any non-Hermes default. */
+  defaultHermesInstanceId?: string | null
   /** Agents hidden from future picker and automatic launch choices. Detection
    *  remains a raw PATH capability snapshot. */
   disabledTuiAgents: TuiAgent[]

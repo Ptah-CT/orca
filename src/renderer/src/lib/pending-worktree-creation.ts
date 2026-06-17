@@ -44,6 +44,9 @@ export type WorktreeCreationRequest = {
   linkedPR?: number
   pushTarget?: GitPushTarget
   agent: TuiAgent | null
+  /** Issue #9: companion to `agent` pinning the launched Hermes instance so the
+   *  created worktree persists it (reopen can re-resolve HERMES_HOME). */
+  createdWithHermesInstanceId?: string | null
   linkedLinearIssue?: string
   linkedLinearIssueWorkspaceId?: string | null
   linkedLinearIssueOrganizationUrlKey?: string | null

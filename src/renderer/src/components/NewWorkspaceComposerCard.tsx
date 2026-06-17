@@ -18,6 +18,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type RepoCombobox from '@/components/repo/RepoCombobox'
 import AgentCombobox from '@/components/agent/AgentCombobox'
 import { getAgentCatalog } from '@/lib/agent-catalog'
+import {
+  HERMES_INSTANCE_BASE_AGENT,
+  type HermesInstanceAgentEntry
+} from '../../../shared/hermes-instance-agent'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/utils'
 import { WORKSPACE_FILE_PATH_MIME } from '@/lib/workspace-file-drag'
@@ -48,6 +52,7 @@ import { translate } from '@/i18n/i18n'
 type RepoOption = React.ComponentProps<typeof RepoCombobox>['repos'][number]
 const EMPTY_PROJECT_OPTIONS: NewWorkspaceProjectOption[] = []
 const EMPTY_PROJECT_HOST_SETUP_OPTIONS: ProjectHostSetupOption[] = []
+const EMPTY_HERMES_INSTANCE_ENTRIES: HermesInstanceAgentEntry[] = []
 
 type NewWorkspaceComposerCardProps = {
   contextualTourSource?: string
@@ -57,6 +62,10 @@ type NewWorkspaceComposerCardProps = {
   nameInputRef?: React.RefObject<HTMLInputElement | null>
   quickAgent: TuiAgent | null
   onQuickAgentChange: (agent: TuiAgent | null) => void
+  /** Issue #9: configured Hermes instances offered as dedicated picker rows. */
+  hermesInstances?: HermesInstanceAgentEntry[]
+  selectedHermesInstanceId?: string | null
+  onSelectHermesInstance?: (instanceId: string | null) => void
   eligibleRepos: RepoOption[]
   repoId: string
   projectOptions?: NewWorkspaceProjectOption[]
@@ -290,6 +299,9 @@ export default function NewWorkspaceComposerCard({
   nameInputRef,
   quickAgent,
   onQuickAgentChange,
+  hermesInstances = EMPTY_HERMES_INSTANCE_ENTRIES,
+  selectedHermesInstanceId = null,
+  onSelectHermesInstance,
   eligibleRepos,
   repoId,
   projectOptions = EMPTY_PROJECT_OPTIONS,
@@ -696,6 +708,15 @@ export default function NewWorkspaceComposerCard({
             agents={visibleQuickAgents}
             value={quickAgent}
             onValueChange={onQuickAgentChange}
+            // Why: instances only offer when the base 'hermes' agent itself is
+            // enabled + detected, mirroring how the generic row is gated.
+            hermesInstances={
+              visibleQuickAgents.some((agent) => agent.id === HERMES_INSTANCE_BASE_AGENT)
+                ? hermesInstances
+                : EMPTY_HERMES_INSTANCE_ENTRIES
+            }
+            selectedHermesInstanceId={selectedHermesInstanceId}
+            onSelectHermesInstance={onSelectHermesInstance}
             onOpenManageAgents={onOpenAgentSettings}
             defaultAgent={defaultTuiAgent}
             onSetDefault={handleSetDefaultAgent}

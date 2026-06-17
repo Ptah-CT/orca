@@ -647,6 +647,7 @@ export type RepoSlice = {
       connectionId?: string | null
       linkedTask?: FolderWorkspace['linkedTask']
       createdWithAgent?: FolderWorkspace['createdWithAgent']
+      createdWithHermesInstanceId?: FolderWorkspace['createdWithHermesInstanceId']
       pendingFirstAgentMessageRename?: boolean
     },
     options?: FolderWorkspacePathStatusRouteOptions

@@ -22,6 +22,11 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../shared/tui-agent-launch-defaults'
+import {
+  buildHermesInstanceLaunchEnv,
+  normalizeHermesInstanceConnectionId,
+  resolveHermesInstanceById
+} from '../../../shared/hermes-instance-agent'
 import { tuiAgentToAgentKind } from '@/lib/telemetry'
 import { isGitRepoKind } from '../../../shared/repo-kind'
 import { callRuntimeRpc, getActiveRuntimeTarget } from '@/runtime/runtime-rpc-client'
@@ -318,7 +323,7 @@ export type UseComposerStateResult = {
   promptTextareaRef: React.RefObject<HTMLTextAreaElement | null>
   nameInputRef: React.RefObject<HTMLInputElement | null>
   submit: () => Promise<void>
-  submitQuick: (agent: TuiAgent | null) => Promise<void>
+  submitQuick: (agent: TuiAgent | null, hermesInstanceId?: string | null) => Promise<void>
   /** Invoked by the Enter handler to re-check whether submission should fire. */
   createDisabled: boolean
 }
@@ -2620,13 +2625,19 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
     folderTargetRequiresConnection
 
   const submitFolderTarget = useCallback(
-    async (requestedAgent: TuiAgent | null): Promise<void> => {
+    async (requestedAgent: TuiAgent | null, hermesInstanceId?: string | null): Promise<void> => {
       if (!selectedProjectGroup?.parentPath || folderCreateDisabled) {
         return
       }
       const agent =
         requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
           ? requestedAgent
+          : null
+      // Why (issue #9): a picked Hermes instance keeps the base 'hermes' agent
+      // and pins its home/connection; resolve it against the live settings list.
+      const hermesInstance =
+        agent && hermesInstanceId
+          ? resolveHermesInstanceById(hermesInstanceId, settings?.hermesInstances ?? [])
           : null
       setCreateError(null)
       setCreating(true)
@@ -2649,7 +2660,24 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
           agentArgs: agent
             ? resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs)
             : undefined,
-          agentEnv: agent ? resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv) : undefined,
+          agentEnv: agent
+            ? {
+                ...resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
+                // Why (issue #9): inject HERMES_HOME for the picked instance so the
+                // interactive `hermes --tui` launch targets its home.
+                ...(hermesInstance ? buildHermesInstanceLaunchEnv(hermesInstance) : {})
+              }
+            : undefined,
+          ...(hermesInstance
+            ? {
+                createdWithHermesInstanceId: hermesInstance.id,
+                // Why (issue #9, decision A): an SSH-bound instance forces the
+                // workspace host so the launch runs on the bound connection.
+                hermesInstanceConnectionId: normalizeHermesInstanceConnectionId(
+                  hermesInstance.connectionId
+                )
+              }
+            : {}),
           isRemote: folderTargetIsRemote,
           launchSource: telemetrySource === 'onboarding' ? 'onboarding' : 'new_workspace_composer',
           runtimeEnvironmentId: folderTargetRuntimeEnvironmentId,
@@ -2705,6 +2733,7 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
       settings?.agentDefaultArgs,
       settings?.agentDefaultEnv,
       settings?.autoRenameBranchFromWork,
+      settings?.hermesInstances,
       telemetrySource
     ]
   )
@@ -3020,15 +3049,22 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
   ])
 
   const submitQuick = useCallback(
-    async (requestedAgent: TuiAgent | null): Promise<void> => {
+    async (requestedAgent: TuiAgent | null, hermesInstanceId?: string | null): Promise<void> => {
       if (isProjectGroupTarget) {
-        await submitFolderTarget(requestedAgent)
+        await submitFolderTarget(requestedAgent, hermesInstanceId)
         return
       }
       const agent =
         requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
           ? requestedAgent
           : null
+      // Why (issue #9): a picked Hermes instance keeps the base 'hermes' agent
+      // and pins its home; resolve it against the live settings list.
+      const hermesInstance =
+        agent && hermesInstanceId
+          ? resolveHermesInstanceById(hermesInstanceId, settings?.hermesInstances ?? [])
+          : null
+      const hermesInstanceEnv = hermesInstance ? buildHermesInstanceLaunchEnv(hermesInstance) : {}
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
         prompt: '',
@@ -3172,7 +3208,11 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
                 draft: quickDraftPrompt,
                 cmdOverrides: settings?.agentCmdOverrides ?? {},
                 agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
-                agentEnv: resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
+                // Why (issue #9): inject HERMES_HOME for the picked instance.
+                agentEnv: {
+                  ...resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
+                  ...hermesInstanceEnv
+                },
                 platform: CLIENT_PLATFORM
               })
 
@@ -3191,7 +3231,11 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
             prompt: quickPrompt,
             cmdOverrides: settings?.agentCmdOverrides ?? {},
             agentArgs: resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
-            agentEnv: resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
+            // Why (issue #9): inject HERMES_HOME for the picked instance.
+            agentEnv: {
+              ...resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
+              ...hermesInstanceEnv
+            },
             platform: CLIENT_PLATFORM,
             allowEmptyPromptLaunch: true
           })
@@ -3250,6 +3294,7 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
           ...(submitLinkedPR != null ? { linkedPR: submitLinkedPR } : {}),
           ...(pushTarget ? { pushTarget } : {}),
           agent,
+          ...(hermesInstance ? { createdWithHermesInstanceId: hermesInstance.id } : {}),
           ...(linkedLinearIssue ? { linkedLinearIssue } : {}),
           ...(linkedLinearIssueWorkspaceId !== undefined ? { linkedLinearIssueWorkspaceId } : {}),
           ...(linkedLinearIssueOrganizationUrlKey !== undefined
@@ -3322,6 +3367,7 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
       settings?.agentDefaultArgs,
       settings?.agentDefaultEnv,
       settings?.autoRenameBranchFromWork,
+      settings?.hermesInstances,
       settings?.submitWorkItemPromptOnLaunch,
       disabledTuiAgents,
       setupDecision,

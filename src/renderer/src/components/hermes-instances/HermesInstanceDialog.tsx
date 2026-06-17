@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HermesInstance } from '../../../../shared/types'
+import type { SshTarget } from '../../../../shared/ssh-types'
+import { normalizeHermesInstanceConnectionId } from '../../../../shared/hermes-instance-agent'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
   Dialog,
@@ -8,11 +10,22 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getScreenSubmitShortcutLabel, isScreenSubmitShortcut } from '@/lib/screen-submit-shortcut'
 import { translate } from '@/i18n/i18n'
+
+// Why: Radix Select reserves the empty string for "no value", so the local
+// (no SSH connection) choice needs an explicit sentinel that maps back to null.
+const LOCAL_CONNECTION_VALUE = '__local__'
 
 type HermesInstanceDialogMode = 'add' | 'edit'
 
@@ -40,8 +53,40 @@ export function HermesInstanceDialog({
   onSave
 }: HermesInstanceDialogProps): React.JSX.Element {
   const [draft, setDraft] = useState<HermesInstance>(instance)
+  const [sshTargets, setSshTargets] = useState<SshTarget[]>([])
+  const [sshError, setSshError] = useState<string | null>(null)
   const wasOpenRef = useRef(open)
   const syncedInstanceRef = useRef(instance)
+
+  // Why: load the SSH targets only while the dialog is open so the connection
+  // picker reflects the current target list without polling in the background.
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    let cancelled = false
+    void window.api.ssh
+      .listTargets()
+      .then((targets) => {
+        if (!cancelled) {
+          setSshTargets(targets as SshTarget[])
+          setSshError(null)
+        }
+      })
+      .catch((error: unknown) => {
+        // Why: fail loud — surface the failure in the dialog (not just a console
+        // log) so the user knows the connection list is incomplete rather than
+        // mistaking the empty picker for "no SSH connections configured".
+        console.error('Failed to load SSH targets for Hermes instance dialog:', error)
+        if (!cancelled) {
+          setSshTargets([])
+          setSshError(error instanceof Error ? error.message : String(error))
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open])
 
   // Why: settings can change while the editor is open; re-seed the draft when a
   // different instance is opened rather than closing over a stale snapshot.
@@ -56,10 +101,14 @@ export function HermesInstanceDialog({
   const canSave = draft.name.trim().length > 0
 
   const saveDraft = (): void => {
+    const connectionId = normalizeHermesInstanceConnectionId(draft.connectionId)
     const next: HermesInstance = {
       id: draft.id,
       name: draft.name.trim(),
-      home: draft.home.trim()
+      home: draft.home.trim(),
+      // Why: omit the field when local so the saved row stays identical to a
+      // pre-issue-9 instance (matches normalizeHermesInstances serialization).
+      ...(connectionId ? { connectionId } : {})
     }
     if (!next.name) {
       return
@@ -136,6 +185,75 @@ export function HermesInstanceDialog({
               )}
               className="font-mono text-xs"
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="hermes-instance-connection">
+              {translate(
+                'auto.components.hermes.instances.HermesInstanceDialog.connectionLabel',
+                'SSH connection'
+              )}
+            </Label>
+            <Select
+              value={
+                normalizeHermesInstanceConnectionId(draft.connectionId) ?? LOCAL_CONNECTION_VALUE
+              }
+              onValueChange={(value) =>
+                setDraft((current) => ({
+                  ...current,
+                  connectionId: value === LOCAL_CONNECTION_VALUE ? null : value
+                }))
+              }
+            >
+              <SelectTrigger id="hermes-instance-connection" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
+                <SelectItem value={LOCAL_CONNECTION_VALUE} className="text-xs">
+                  {translate(
+                    'auto.components.hermes.instances.HermesInstanceDialog.connectionLocal',
+                    'This computer (local)'
+                  )}
+                </SelectItem>
+                {sshTargets.map((target) => (
+                  <SelectItem key={target.id} value={target.id} className="text-xs">
+                    {target.label}
+                  </SelectItem>
+                ))}
+                {/* Why: keep a stored connection visible even if its SSH target
+                    is gone, so saving doesn't silently drop the binding. */}
+                {(() => {
+                  const stored = normalizeHermesInstanceConnectionId(draft.connectionId)
+                  if (!stored || sshTargets.some((target) => target.id === stored)) {
+                    return null
+                  }
+                  return (
+                    <SelectItem value={stored} className="text-xs">
+                      {translate(
+                        'auto.components.hermes.instances.HermesInstanceDialog.connectionMissing',
+                        '{{value0}} (not connected)',
+                        { value0: stored }
+                      )}
+                    </SelectItem>
+                  )
+                })()}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {translate(
+                'auto.components.hermes.instances.HermesInstanceDialog.connectionHelp',
+                'Run this instance on an SSH connection. Local keeps it on this computer.'
+              )}
+            </p>
+            {sshError ? (
+              <p className="text-xs text-destructive">
+                {translate(
+                  'auto.components.hermes.instances.HermesInstanceDialog.connectionLoadError',
+                  'Could not load SSH connections: {{value0}}',
+                  { value0: sshError }
+                )}
+              </p>
+            ) : null}
           </div>
         </div>
 

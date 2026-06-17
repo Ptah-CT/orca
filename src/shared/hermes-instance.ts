@@ -4,6 +4,7 @@ const MAX_HERMES_INSTANCES = 50
 const MAX_HERMES_INSTANCE_NAME_LENGTH = 120
 const MAX_HERMES_INSTANCE_ID_LENGTH = 120
 const MAX_HERMES_INSTANCE_HOME_LENGTH = 1024
+const MAX_HERMES_INSTANCE_CONNECTION_ID_LENGTH = 200
 
 const DEFAULT_HERMES_INSTANCES: HermesInstance[] = []
 
@@ -33,6 +34,15 @@ export function normalizeHermesInstances(input: unknown): HermesInstance[] {
       continue
     }
 
+    // Why: connectionId references an SshTarget by id; we cannot validate it
+    // against the live target list here (shared, no settings access), so store
+    // the trimmed string and let the resolver fall back when it no longer
+    // points at a defined target. Empty/missing = local.
+    const rawConnectionId =
+      typeof record.connectionId === 'string'
+        ? record.connectionId.trim().slice(0, MAX_HERMES_INSTANCE_CONNECTION_ID_LENGTH)
+        : ''
+
     const idBase = rawId || `hermes-instance-${normalized.length + 1}`
     let id = idBase.slice(0, MAX_HERMES_INSTANCE_ID_LENGTH)
     let suffix = 2
@@ -45,7 +55,10 @@ export function normalizeHermesInstances(input: unknown): HermesInstance[] {
     normalized.push({
       id,
       name: (hasName ? String(record.name).trim() : '').slice(0, MAX_HERMES_INSTANCE_NAME_LENGTH),
-      home: (hasHome ? String(record.home).trim() : '').slice(0, MAX_HERMES_INSTANCE_HOME_LENGTH)
+      home: (hasHome ? String(record.home).trim() : '').slice(0, MAX_HERMES_INSTANCE_HOME_LENGTH),
+      // Why: omit the field entirely when empty so a local instance serializes
+      // identically to a pre-issue-9 instance (no churn in stored settings).
+      ...(rawConnectionId ? { connectionId: rawConnectionId } : {})
     })
 
     if (normalized.length >= MAX_HERMES_INSTANCES) {

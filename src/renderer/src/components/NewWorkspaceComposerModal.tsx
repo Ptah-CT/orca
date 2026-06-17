@@ -23,6 +23,7 @@ import type {
   WorkspaceStatus
 } from '../../../shared/types'
 import type { TaskSourceContext } from '../../../shared/task-source-context'
+import { buildHermesInstanceAgentEntries } from '../../../shared/hermes-instance-agent'
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace-composer-initial-focus'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/folder-workspace-composer-helpers'
@@ -171,13 +172,21 @@ function QuickTabBody({
   }
   const quickAgent = resolvedQuickAgentSelection.quickAgent
 
+  // Issue #9: configured Hermes instances surface as dedicated picker rows; the
+  // pinned instance id is tracked alongside the base 'hermes' agent selection.
+  const [selectedHermesInstanceId, setSelectedHermesInstanceId] = useState<string | null>(null)
+  const hermesInstances = useMemo(
+    () => buildHermesInstanceAgentEntries(settings?.hermesInstances ?? []),
+    [settings?.hermesInstances]
+  )
+
   const handleQuickAgentChange = useCallback((agent: TuiAgent | null) => {
     setQuickAgentOverride(agent)
   }, [])
 
   const handleCreate = useCallback(async (): Promise<void> => {
-    await submitQuick(quickAgent)
-  }, [quickAgent, submitQuick])
+    await submitQuick(quickAgent, selectedHermesInstanceId)
+  }, [quickAgent, selectedHermesInstanceId, submitQuick])
   const selectedProjectOption = cardProps.projectOptions.find(
     (option) => option.id === cardProps.selectedProjectId
   )
@@ -265,6 +274,9 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         onQuickAgentChange={handleQuickAgentChange}
+        hermesInstances={hermesInstances}
+        selectedHermesInstanceId={selectedHermesInstanceId}
+        onSelectHermesInstance={setSelectedHermesInstanceId}
         {...cardProps}
         primaryActionLabel={primaryActionLabel}
         onOpenAgentSettings={() => setAgentSettingsOpen(true)}

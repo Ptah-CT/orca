@@ -23,6 +23,8 @@ const FolderWorkspaceCreate = z.object({
   connectionId: OptionalString.nullable().optional(),
   linkedTask: FolderWorkspaceLinkedTask.optional(),
   createdWithAgent: z.string().refine(isTuiAgent).optional(),
+  // Issue #9: companion to createdWithAgent pinning the launched Hermes instance.
+  createdWithHermesInstanceId: OptionalString.nullable().optional(),
   pendingFirstAgentMessageRename: z.boolean().optional()
 })
 

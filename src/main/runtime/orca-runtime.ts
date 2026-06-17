@@ -7383,6 +7383,7 @@ export class OrcaRuntimeService {
     connectionId?: string | null
     linkedTask?: FolderWorkspace['linkedTask']
     createdWithAgent?: FolderWorkspace['createdWithAgent']
+    createdWithHermesInstanceId?: FolderWorkspace['createdWithHermesInstanceId']
     pendingFirstAgentMessageRename?: boolean
   }): Promise<FolderWorkspace> {
     if (!this.store?.createFolderWorkspace) {
