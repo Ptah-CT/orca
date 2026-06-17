@@ -80,6 +80,7 @@ export async function routeInbound(
       return
     }
     resolveAsk(paneKey, answer)
+    ackReceived(message)
     return
   }
   const terminalHandle = runtime.getAgentStatusTerminalHandleForPaneKey(paneKey)
@@ -95,11 +96,35 @@ export async function routeInbound(
   }
   try {
     await runtime.sendTerminal(terminalHandle, { text, enter: true })
+    // Acknowledge receipt so the operator can see their message was delivered to
+    // the session — otherwise inbound delivery is silent and they can't tell it
+    // landed (encrypted-room replies show no other feedback).
+    ackReceived(message)
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     const who = handle ? `@${handle}` : 'the session'
     await replyLoud(message, `Failed to deliver to ${who}: ${detail}`)
   }
+}
+
+// Emoji reaction posted on the operator's message to confirm Orca received and
+// delivered it to the session. Reactions are unencrypted annotations, so they
+// show up regardless of the room's E2E state.
+const RECEIVED_REACTION = '✅'
+
+function ackReceived(message: InboundMatrixMessage): void {
+  // Fire-and-forget but loud on failure: a missing ack must not block routing,
+  // but a swallowed failure would hide that confirmations aren't reaching the room.
+  void getMatrixService()
+    .sendReaction(message.eventId, RECEIVED_REACTION)
+    .then((result) => {
+      if (!result.ok) {
+        console.warn(`[matrix] receipt reaction failed: ${result.error}`)
+      }
+    })
+    .catch((error) => {
+      console.warn(`[matrix] receipt reaction threw: ${String(error)}`)
+    })
 }
 
 async function replyLoud(message: InboundMatrixMessage, body: string): Promise<void> {

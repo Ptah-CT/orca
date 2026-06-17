@@ -195,6 +195,31 @@ export class OrcaMatrixClient {
     }
   }
 
+  // Posts an emoji reaction (m.reaction annotation) on an existing event. Used to
+  // acknowledge receipt of an inbound message. Reactions are cleartext relations
+  // (not encrypted), so the operator sees them regardless of E2E state.
+  async sendReaction(
+    targetEventId: string,
+    emoji: string,
+    roomId?: string
+  ): Promise<OutboundResult> {
+    const client = this.client
+    if (!client || !this.running) {
+      return { ok: false, error: 'Matrix client is not running' }
+    }
+    try {
+      const eventId = await client.unstableApis.addReactionToEvent(
+        roomId ?? this.config.roomId,
+        targetEventId,
+        emoji
+      )
+      return { ok: true, eventId }
+    } catch (error) {
+      const classified = classifyMatrixError(error)
+      return { ok: false, error: `${classified.type}: ${classified.message}` }
+    }
+  }
+
   // Resolves the logged-in viewer (user id + display name). Returns null when the
   // client is not constructed; throws a classified Error on a network/auth
   // failure so the caller can surface it rather than seeing a silent null.
