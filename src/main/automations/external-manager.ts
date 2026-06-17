@@ -16,6 +16,8 @@ import type {
   ExternalAutomationUpdateInput
 } from '../../shared/automations-types'
 import type { SshTarget } from '../../shared/ssh-types'
+import type { HermesInstance } from '../../shared/types'
+import { normalizeHermesInstanceConnectionId } from '../../shared/hermes-instance-agent'
 import type { Store } from '../persistence'
 import { getActiveMultiplexer } from '../ipc/ssh'
 import { getActiveHermesHome } from '../hermes/active-home'
@@ -27,8 +29,8 @@ import {
 
 // Why: resolve at call time so the active Hermes instance (settings) retargets
 // job discovery without re-importing this module.
-function getHermesJobsFile(): string {
-  return join(getActiveHermesHome(), 'cron', 'jobs.json')
+function getHermesJobsFile(home: string = getActiveHermesHome()): string {
+  return join(home, 'cron', 'jobs.json')
 }
 const OPENCLAW_JOBS_FILE = join(homedir(), '.openclaw', 'cron', 'jobs.json')
 const EXTERNAL_JOB_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
@@ -128,8 +130,8 @@ function runLocalAutomationCommand(command: string, args: string[]): Promise<voi
   })
 }
 
-async function readLocalHermesJobs(): Promise<unknown[]> {
-  const hermesJobsFile = getHermesJobsFile()
+async function readLocalHermesJobs(home: string = getActiveHermesHome()): Promise<unknown[]> {
+  const hermesJobsFile = getHermesJobsFile(home)
   if (!existsSync(hermesJobsFile)) {
     return []
   }
@@ -140,9 +142,15 @@ async function readLocalHermesJobs(): Promise<unknown[]> {
     : isRecord(parsed) && Array.isArray(parsed.jobs)
       ? parsed.jobs
       : []
+  // Why: run_count/runs come from the Hermes cron-output reader, which is keyed
+  // to the *active* Hermes home (hermes-cron-output.ts). Only enrich when this
+  // home IS the active one; for a per-instance manager pointed at a different
+  // home, leave the job record's own run_count so the active instance's run
+  // history is never attributed to another home.
+  const canEnrichRunCount = home === getActiveHermesHome()
   return Promise.all(
     jobs.map(async (job) => {
-      if (!isRecord(job)) {
+      if (!isRecord(job) || !canEnrichRunCount) {
         return job
       }
       const jobId = typeof job.id === 'string' ? job.id : null
@@ -168,32 +176,49 @@ async function readLocalOpenClawJobs(): Promise<unknown[]> {
   return isRecord(parsed) && Array.isArray(parsed.jobs) ? parsed.jobs : []
 }
 
-async function listLocalHermesManager(): Promise<ExternalAutomationManager | null> {
+async function buildLocalHermesManager(input: {
+  managerId: string
+  label: string
+  targetLabel: string
+  home: string
+  /** When true (generic manager) return null if nothing was found, to avoid
+   *  cluttering the list. A configured instance always shows. */
+  hideWhenEmpty: boolean
+}): Promise<ExternalAutomationManager | null> {
   const [hermesAvailableResult, jobsResult] = await Promise.allSettled([
     isCommandOnPath('hermes'),
-    readLocalHermesJobs()
+    readLocalHermesJobs(input.home)
   ])
   const hermesAvailable =
     hermesAvailableResult.status === 'fulfilled' && hermesAvailableResult.value
   const jobs = jobsResult.status === 'fulfilled' ? jobsResult.value : []
   const readError = jobsResult.status === 'rejected' ? String(jobsResult.reason) : null
-  if (!hermesAvailable && jobs.length === 0 && !readError) {
+  if (input.hideWhenEmpty && !hermesAvailable && jobs.length === 0 && !readError) {
     return null
   }
-  const managerId = 'hermes:local'
   return {
-    id: managerId,
+    id: input.managerId,
     provider: 'hermes',
-    label: 'Hermes on this computer',
-    targetLabel: 'this computer',
+    label: input.label,
+    targetLabel: input.targetLabel,
     target: { type: 'local' },
     status: readError ? 'unavailable' : 'available',
     error:
       readError ??
       (hermesAvailable ? null : 'Hermes jobs were found, but the hermes CLI is not on PATH.'),
     canManage: !readError && hermesAvailable,
-    jobs: mapHermesJobs(managerId, jobs)
+    jobs: mapHermesJobs(input.managerId, jobs)
   }
+}
+
+async function listLocalHermesManager(): Promise<ExternalAutomationManager | null> {
+  return buildLocalHermesManager({
+    managerId: 'hermes:local',
+    label: 'Hermes on this computer',
+    targetLabel: 'this computer',
+    home: getActiveHermesHome(),
+    hideWhenEmpty: true
+  })
 }
 
 async function listLocalOpenClawManager(): Promise<ExternalAutomationManager | null> {
@@ -242,16 +267,18 @@ async function listRemoteOpenClawManager(target: SshTarget): Promise<ExternalAut
 
 async function listRemoteManager(
   target: SshTarget,
-  provider: ExternalAutomationProvider
+  provider: ExternalAutomationProvider,
+  overrides?: { managerId?: string; label?: string }
 ): Promise<ExternalAutomationManager> {
   const providerLabel = provider === 'hermes' ? 'Hermes' : 'OpenClaw'
-  const managerProviderId = `${provider}:ssh:${target.id}`
+  const managerProviderId = overrides?.managerId ?? `${provider}:ssh:${target.id}`
+  const label = overrides?.label ?? `${providerLabel} on ${target.label}`
   const mux = getActiveMultiplexer(target.id)
   if (!mux || mux.isDisposed()) {
     return {
       id: managerProviderId,
       provider,
-      label: `${providerLabel} on ${target.label}`,
+      label,
       targetLabel: target.label,
       target: { type: 'ssh', connectionId: target.id },
       status: 'unavailable',
@@ -273,7 +300,7 @@ async function listRemoteManager(
     return {
       id: managerProviderId,
       provider,
-      label: `${providerLabel} on ${target.label}`,
+      label,
       targetLabel: target.label,
       target: { type: 'ssh', connectionId: target.id },
       status: readError ? 'unavailable' : 'available',
@@ -289,7 +316,7 @@ async function listRemoteManager(
     return {
       id: managerProviderId,
       provider,
-      label: `${providerLabel} on ${target.label}`,
+      label,
       targetLabel: target.label,
       target: { type: 'ssh', connectionId: target.id },
       status: 'unavailable',
@@ -300,22 +327,80 @@ async function listRemoteManager(
   }
 }
 
+/** Build the dedicated automation manager for a single configured Hermes
+ *  instance (issue #9). Remote instances route over their bound SSH target's
+ *  relay; local instances read their own home. The remote relay still reads the
+ *  remote host's default Hermes home — a per-instance HERMES_HOME override on the
+ *  relay is out of scope here. */
+async function listHermesInstanceManager(
+  instance: HermesInstance,
+  sshTargets: SshTarget[]
+): Promise<ExternalAutomationManager> {
+  const managerId = `hermes:instance:${instance.id}`
+  const label = `Hermes — ${instance.name.trim()}`
+  const connectionId = normalizeHermesInstanceConnectionId(instance.connectionId)
+  if (connectionId) {
+    const target = sshTargets.find((candidate) => candidate.id === connectionId)
+    if (!target) {
+      return {
+        id: managerId,
+        provider: 'hermes',
+        label,
+        targetLabel: connectionId,
+        target: { type: 'ssh', connectionId },
+        status: 'unavailable',
+        error: `SSH connection "${connectionId}" is no longer configured.`,
+        canManage: false,
+        jobs: []
+      }
+    }
+    return listRemoteManager(target, 'hermes', { managerId, label })
+  }
+  const home = instance.home.trim() || getActiveHermesHome()
+  // Why: a configured instance always surfaces (hideWhenEmpty:false), unlike the
+  // generic local manager which is hidden when nothing is found.
+  const manager = await buildLocalHermesManager({
+    managerId,
+    label,
+    targetLabel: instance.home.trim() || 'this computer',
+    home,
+    hideWhenEmpty: false
+  })
+  // buildLocalHermesManager only returns null when hideWhenEmpty is true.
+  return manager as ExternalAutomationManager
+}
+
+/** Configured Hermes instances eligible for a dedicated manager: same name-trim
+ *  rule as the agent picker (buildHermesInstanceAgentEntries) so half-filled
+ *  drafts never appear. */
+function getConfiguredHermesInstances(store: Store): HermesInstance[] {
+  const instances = store.getSettings?.()?.hermesInstances ?? []
+  return instances.filter((instance) => instance.name.trim().length > 0)
+}
+
 export async function listExternalAutomationManagers(
   store: Store
 ): Promise<ExternalAutomationManager[]> {
-  const [localHermes, localOpenClaw, remote] = await Promise.all([
+  const sshTargets = store.getSshTargets()
+  const instances = getConfiguredHermesInstances(store)
+  const [localHermes, localOpenClaw, remote, instanceManagers] = await Promise.all([
     listLocalHermesManager(),
     listLocalOpenClawManager(),
     Promise.all(
-      store
-        .getSshTargets()
-        .flatMap((target) => [listRemoteHermesManager(target), listRemoteOpenClawManager(target)])
-    )
+      sshTargets.flatMap((target) => [
+        listRemoteHermesManager(target),
+        listRemoteOpenClawManager(target)
+      ])
+    ),
+    Promise.all(instances.map((instance) => listHermesInstanceManager(instance, sshTargets)))
   ])
+  // Per-instance managers (issue #9) appear after the generic local + per-target
+  // fallbacks (decision A keeps those for the no-instance / ad-hoc case).
   return [
     ...(localHermes ? [localHermes] : []),
     ...(localOpenClaw ? [localOpenClaw] : []),
-    ...remote
+    ...remote,
+    ...instanceManagers
   ]
 }
 

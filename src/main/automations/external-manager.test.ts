@@ -75,6 +75,44 @@ describe('listExternalAutomationManagers', () => {
     expect(settled).toBe(true)
     await expect(promise).resolves.toEqual([])
   })
+
+  it('surfaces a dedicated manager per configured local Hermes instance', async () => {
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({
+        hermesInstances: [
+          { id: 'personal', name: 'Personal', home: '' },
+          // Skipped: blank name (half-filled draft).
+          { id: 'draft', name: '   ', home: '/x' }
+        ]
+      })
+    } as unknown as Store)
+
+    const instanceManager = managers.find((manager) => manager.id === 'hermes:instance:personal')
+    expect(instanceManager).toMatchObject({
+      id: 'hermes:instance:personal',
+      provider: 'hermes',
+      label: 'Hermes — Personal',
+      target: { type: 'local' }
+    })
+    expect(managers.some((manager) => manager.id === 'hermes:instance:draft')).toBe(false)
+  })
+
+  it('marks an instance bound to a missing SSH connection as unavailable', async () => {
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({
+        hermesInstances: [{ id: 'work', name: 'Work bot', home: '', connectionId: 'devbox' }]
+      })
+    } as unknown as Store)
+
+    expect(managers.find((manager) => manager.id === 'hermes:instance:work')).toMatchObject({
+      id: 'hermes:instance:work',
+      status: 'unavailable',
+      canManage: false,
+      target: { type: 'ssh', connectionId: 'devbox' }
+    })
+  })
 })
 
 describe('mapHermesJobs', () => {

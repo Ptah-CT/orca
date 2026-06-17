@@ -22,6 +22,7 @@ type FolderWorkspaceCreateInput = {
   connectionId?: string | null
   linkedTask: FolderWorkspace['linkedTask']
   createdWithAgent?: TuiAgent
+  createdWithHermesInstanceId?: string | null
   pendingFirstAgentMessageRename?: boolean
 }
 
@@ -36,6 +37,11 @@ type SubmitFolderWorkspaceCreateParams = {
   agentCmdOverrides: Record<string, string> | undefined
   agentArgs?: string | null
   agentEnv?: Record<string, string>
+  /** Issue #9: when the picked agent is a Hermes instance, the instance id to
+   *  persist and the SSH connection that (decision A) forces the workspace host
+   *  (null = local). */
+  createdWithHermesInstanceId?: string | null
+  hermesInstanceConnectionId?: string | null
   isRemote?: boolean
   launchSource?: LaunchSource
   runtimeEnvironmentId?: string | null
@@ -54,6 +60,8 @@ export async function submitFolderWorkspaceCreate({
   agentCmdOverrides,
   agentArgs,
   agentEnv,
+  createdWithHermesInstanceId,
+  hermesInstanceConnectionId,
   isRemote,
   launchSource = 'sidebar',
   runtimeEnvironmentId = null,
@@ -93,10 +101,15 @@ export async function submitFolderWorkspaceCreate({
     projectGroupId: projectGroup.id,
     name: workspaceName,
     // Why: SSH folder groups must keep their target provenance even when the
-    // focused runtime is local or another host.
-    connectionId: projectGroup.connectionId ?? null,
+    // focused runtime is local or another host. Issue #9 / decision A: a Hermes
+    // instance's connection (when set) wins so the launch runs on that host.
+    connectionId:
+      createdWithHermesInstanceId && hermesInstanceConnectionId !== undefined
+        ? (hermesInstanceConnectionId ?? projectGroup.connectionId ?? null)
+        : (projectGroup.connectionId ?? null),
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
+    ...(createdWithHermesInstanceId ? { createdWithHermesInstanceId } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!workspace) {

@@ -65,6 +65,10 @@ async function executeWorktreeCreation(
 ): Promise<void> {
   let result: CreateWorktreeResult
   try {
+    // TODO(issue#9): request.createdWithHermesInstanceId is not yet persisted on
+    // git worktrees — createWorktree is a long positional-arg chain. The launch
+    // itself already injects HERMES_HOME via request.startup/startupPlan; only
+    // reopen re-resolution for worktrees is deferred. Folder workspaces persist it.
     result = await useAppStore
       .getState()
       .createWorktree(
