@@ -1,6 +1,7 @@
 import { getMatrixService } from './matrix-service'
 import { formatHandlePrefix } from './matrix-event-format'
 import { handleForPaneKey } from './session-handle-registry'
+import { recordOutboundMessage } from './outbound-message-session-registry'
 
 // Forwards Orca agent-status transitions into the shared Matrix room, tagged with
 // the session handle. Opt-in: the master switch gates everything; the granular
@@ -77,7 +78,11 @@ export function forwardAgentStatusToMatrix(
     .then((result) => {
       if (!result.ok) {
         console.warn(`[matrix] system-message forward failed: ${result.error}`)
+        return
       }
+      // Remember which session this status message belongs to so an operator
+      // reply to it routes straight back to that session (no @handle needed).
+      recordOutboundMessage(result.eventId, event.paneKey)
     })
     .catch((error) => {
       console.warn(`[matrix] system-message forward threw: ${String(error)}`)

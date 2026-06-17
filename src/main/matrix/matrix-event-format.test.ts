@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { classifyMatrixError, formatHandlePrefix, parseInboundHandle } from './matrix-event-format'
+import {
+  classifyMatrixError,
+  formatHandlePrefix,
+  parseInboundHandle,
+  stripReplyFallback
+} from './matrix-event-format'
 
 describe('classifyMatrixError', () => {
   it('classifies auth errors by errcode', () => {
@@ -77,5 +82,35 @@ describe('parseInboundHandle', () => {
 
   it('preserves multiline rest content', () => {
     expect(parseInboundHandle('@h line1\nline2')).toEqual({ handle: 'h', rest: 'line1\nline2' })
+  })
+})
+
+describe('stripReplyFallback', () => {
+  it('strips a single-line quote fallback and its blank separator', () => {
+    const body = '> <@user:hs> original message\n\nyes, proceed'
+    expect(stripReplyFallback(body)).toBe('yes, proceed')
+  })
+
+  it('strips a multi-line quote block', () => {
+    const body = '> <@user:hs> line one\n> line two\n> line three\n\nthe actual reply'
+    expect(stripReplyFallback(body)).toBe('the actual reply')
+  })
+
+  it('returns the body unchanged when there is no leading quote block', () => {
+    expect(stripReplyFallback('just a normal reply')).toBe('just a normal reply')
+  })
+
+  it('does not strip a quote that appears later in the body', () => {
+    const body = 'run this\n> not a fallback quote\nand that'
+    expect(stripReplyFallback(body)).toBe(body)
+  })
+
+  it('preserves the multiline reply that follows the quote block', () => {
+    const body = '> <@user:hs> q\n\nline1\nline2'
+    expect(stripReplyFallback(body)).toBe('line1\nline2')
+  })
+
+  it('handles a quote block with no following reply', () => {
+    expect(stripReplyFallback('> <@user:hs> just a quote')).toBe('')
   })
 })

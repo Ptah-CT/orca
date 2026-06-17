@@ -6,9 +6,11 @@ type AskOutcome =
   | { answered: true; answer: string }
   | { answered: false; reason: 'timeout' | 'superseded' }
 
-const sendToRoom = vi.fn<(body: string) => Promise<{ ok: boolean; error?: string }>>()
+const sendToRoom =
+  vi.fn<(body: string) => Promise<{ ok: boolean; eventId?: string; error?: string }>>()
 const getStatus = vi.fn<() => Promise<{ enabled: boolean; roomId?: string }>>()
 const registerAsk = vi.fn<(paneKey: string, timeoutMs: number) => Promise<AskOutcome>>()
+const recordOutboundMessage = vi.fn<(eventId: string, paneKey: string) => void>()
 
 vi.mock('../matrix/matrix-service', () => ({
   getMatrixService: () => ({ sendToRoom, getStatus })
@@ -18,6 +20,10 @@ vi.mock('../matrix/session-handle-registry', () => ({
 }))
 vi.mock('../matrix/matrix-event-format', () => ({
   formatHandlePrefix: (handle: string, body: string) => `[orca ${handle}] ${body}`
+}))
+vi.mock('../matrix/outbound-message-session-registry', () => ({
+  recordOutboundMessage: (eventId: string, paneKey: string) =>
+    recordOutboundMessage(eventId, paneKey)
 }))
 vi.mock('../matrix/operator-ask-registry', () => ({
   registerAsk: (paneKey: string, timeoutMs: number) => registerAsk(paneKey, timeoutMs)
@@ -55,11 +61,12 @@ beforeEach(() => {
   sendToRoom.mockReset()
   getStatus.mockReset()
   registerAsk.mockReset()
+  recordOutboundMessage.mockReset()
 })
 
 describe('tryHandleMatrixRoute', () => {
   it('POST /matrix/send tags the message with the handle and returns it', async () => {
-    sendToRoom.mockResolvedValue({ ok: true })
+    sendToRoom.mockResolvedValue({ ok: true, eventId: '$sent' })
     const req = { method: 'POST', url: '/matrix/send' } as never
     const res = makeRes()
 
@@ -70,6 +77,8 @@ describe('tryHandleMatrixRoute', () => {
 
     expect(handled).toBe(true)
     expect(sendToRoom).toHaveBeenCalledWith('[orca h-pane-1] hello operator')
+    // The send's event id is tracked so an operator reply routes back to this pane.
+    expect(recordOutboundMessage).toHaveBeenCalledWith('$sent', 'pane-1')
     expect(res.statusCode).toBe(200)
     expect(JSON.parse(res.body ?? '{}')).toEqual({ ok: true, handle: 'h-pane-1' })
   })
@@ -119,7 +128,7 @@ describe('tryHandleMatrixRoute', () => {
   })
 
   it('POST /matrix/ask sends the question, waits, and returns the answer', async () => {
-    sendToRoom.mockResolvedValue({ ok: true })
+    sendToRoom.mockResolvedValue({ ok: true, eventId: '$question' })
     registerAsk.mockResolvedValue({ answered: true, answer: 'go for it' })
     const req = { method: 'POST', url: '/matrix/ask' } as never
     const res = makeRes()
@@ -132,6 +141,8 @@ describe('tryHandleMatrixRoute', () => {
 
     expect(handled).toBe(true)
     expect(sendToRoom).toHaveBeenCalledWith('[orca h-pane-1] proceed?')
+    // The question's event id is recorded so a reply to it resolves this ask.
+    expect(recordOutboundMessage).toHaveBeenCalledWith('$question', 'pane-1')
     expect(registerAsk).toHaveBeenCalledWith('pane-1', 12_000)
     expect(res.statusCode).toBe(200)
     expect(JSON.parse(res.body ?? '{}')).toEqual({

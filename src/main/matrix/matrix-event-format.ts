@@ -97,3 +97,26 @@ export function parseInboundHandle(body: string): { handle: string | null; rest:
   }
   return { handle: match[1], rest: match[2] }
 }
+
+// Matrix rich replies (and Cinny's quote-reply) prepend a fallback block to the
+// plain `body`: a run of quoted lines (each starting with "> ", e.g.
+// `> <@user:hs> original`) followed by a blank line, then the actual reply text.
+// We route replies by the m.in_reply_to relation, so we strip that fallback to
+// recover what the operator actually typed. Only a LEADING quote block is
+// stripped — a body whose later lines happen to start with "> " is untouched.
+export function stripReplyFallback(body: string): string {
+  if (!body.startsWith('> ')) {
+    return body
+  }
+  const lines = body.split('\n')
+  let i = 0
+  while (i < lines.length && lines[i].startsWith('> ')) {
+    i += 1
+  }
+  // Consume exactly one blank separator line between the quote block and the
+  // reply, when present; a missing separator just means no further trim.
+  if (i < lines.length && lines[i] === '') {
+    i += 1
+  }
+  return lines.slice(i).join('\n')
+}
