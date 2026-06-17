@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { handleForPaneKey, paneKeyForHandle } from './session-handle-registry'
+import {
+  handleForPaneKey,
+  paneKeyForHandle,
+  registerSessionHandle
+} from './session-handle-registry'
 
 describe('session-handle-registry', () => {
   let tempHome: string
@@ -56,5 +60,50 @@ describe('session-handle-registry', () => {
 
   it('returns null for an unknown handle', () => {
     expect(paneKeyForHandle('zzzz')).toBeNull()
+  })
+
+  describe('registerSessionHandle', () => {
+    it('mints a speaking handle from a label and resolves it back', () => {
+      const paneKey = 'tab-a:leaf-a'
+      const handle = registerSessionHandle(paneKey, 'feat/matrix-adapter')
+      expect(handle).toBe('feat-matrix-adapter')
+      expect(paneKeyForHandle('@feat-matrix-adapter'.slice(1))).toBe(paneKey)
+    })
+
+    it('caps an overlong label and trims trailing dashes', () => {
+      const handle = registerSessionHandle(
+        'tab-b:leaf-b',
+        'a-really-long-branch-name-that-keeps-going'
+      )
+      expect(handle.length).toBeLessThanOrEqual(24)
+      expect(handle.endsWith('-')).toBe(false)
+    })
+
+    it('disambiguates two sessions that share a label with a numeric suffix', () => {
+      const first = registerSessionHandle('tab-1:leaf-1', 'main')
+      const second = registerSessionHandle('tab-2:leaf-2', 'main')
+      expect(first).toBe('main')
+      expect(second).toBe('main-2')
+      expect(paneKeyForHandle('main')).toBe('tab-1:leaf-1')
+      expect(paneKeyForHandle('main-2')).toBe('tab-2:leaf-2')
+    })
+
+    it('falls back to the deterministic slug when the label yields nothing usable', () => {
+      const handle = registerSessionHandle('tab-c:leaf-c', '///')
+      expect(handle).toMatch(/^[0-9a-z]+$/)
+      expect(handle.length).toBeGreaterThanOrEqual(4)
+    })
+
+    it('falls back to the deterministic slug when no label is given', () => {
+      const handle = registerSessionHandle('tab-d:leaf-d')
+      expect(handle).toMatch(/^[0-9a-z]+$/)
+    })
+
+    it('is stable: an already-named session keeps its handle even with a new label', () => {
+      const paneKey = 'tab-e:leaf-e'
+      const first = registerSessionHandle(paneKey, 'main')
+      const second = registerSessionHandle(paneKey, 'a-different-branch')
+      expect(second).toBe(first)
+    })
   })
 })

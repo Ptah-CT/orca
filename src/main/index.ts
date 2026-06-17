@@ -35,6 +35,7 @@ import { triggerStartupNotificationRegistration } from './ipc/notifications'
 import { OrcaRuntimeService } from './runtime/orca-runtime'
 import { startMatrixInboundRouter } from './matrix/inbound-router'
 import { forwardAgentStatusToMatrix } from './matrix/system-message-forwarder'
+import { registerSpeakingHandle } from './matrix/session-label-source'
 import { OrcaRuntimeRpcServer } from './runtime/runtime-rpc'
 import { awaitRuntimeFileWatcherUnsubscribes } from './runtime/orca-runtime-files'
 import { clearRuntimeMetadataIfOwned } from './runtime/runtime-metadata'
@@ -1324,9 +1325,14 @@ app.whenReady().then(async () => {
     onPtyStopped: clearProviderPtyState,
     onTerminalAgentStatus: (event) => {
       agentHookServer.ingestTerminalStatus(event)
-      // Opt-in: mirror agent-status transitions into the Matrix room, tagged with
-      // the session handle. The forwarder no-ops unless the user enabled it.
       if (store) {
+        // Mint the session's speaking Matrix handle from its worktree/repo
+        // display name on every status event — before the forwarder reads it and
+        // regardless of forward settings — so the room prefix reads
+        // `[orca matrix-adapter]` rather than `[orca 3ywa]`.
+        registerSpeakingHandle(store, event.paneKey, event.worktreeId)
+        // Opt-in: mirror agent-status transitions into the Matrix room, tagged
+        // with the session handle. The forwarder no-ops unless the user enabled it.
         forwardAgentStatusToMatrix(store.getSettings(), event)
       }
     }
