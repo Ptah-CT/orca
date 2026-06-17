@@ -155,12 +155,12 @@ describe('forwardAgentStatusToMatrix', () => {
     expect(body).not.toContain('\n')
   })
 
-  it('truncates an overlong summary with an ellipsis', () => {
+  it('forwards an overlong summary in full without truncation (issue #13)', () => {
     const long = 'x'.repeat(5000)
     forwardAgentStatusToMatrix(ALL_ON, event('done', { lastAssistantMessage: long }))
     const body = sendToRoom.mock.calls[0][0]
-    // Status line + handle prefix + a bounded summary, not the full 5000 chars.
-    expect(body.length).toBeLessThan(1700)
-    expect(body.endsWith('…')).toBe(true)
+    // The full summary is mirrored uncut — no ellipsis, no length cap.
+    expect(body).toContain(long)
+    expect(body.endsWith('…')).toBe(false)
   })
 })
