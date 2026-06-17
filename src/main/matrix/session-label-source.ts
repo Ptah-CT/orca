@@ -32,14 +32,33 @@ export function resolveSessionLabel(
   return repoName || undefined
 }
 
+// Pane keys whose handle was already ensured this process-run. The handle is
+// stable once minted, so re-registering on every subsequent status event would
+// only re-read the registry file and return the same value — skip that sync I/O
+// on the main-process hot path. Cleared across restarts (the registry file is
+// the durable source of truth).
+const ensuredPaneKeys = new Set<string>()
+
 // Registers (mints-and-persists on first use) the speaking handle for a pane
 // key, sourcing the label from the worktree. Idempotent and stable: once a pane
 // key has a handle it is returned unchanged. Call early (on every status event)
 // so the name is in place before any outbound prefix or inbound @handle lookup.
+// Returns the handle on first registration, or undefined when skipped because
+// this pane key was already ensured this run (the caller ignores the value).
 export function registerSpeakingHandle(
   store: SessionLabelStore,
   paneKey: string,
   worktreeId: string | undefined
-): string {
-  return registerSessionHandle(paneKey, resolveSessionLabel(store, worktreeId))
+): string | undefined {
+  if (ensuredPaneKeys.has(paneKey)) {
+    return undefined
+  }
+  const handle = registerSessionHandle(paneKey, resolveSessionLabel(store, worktreeId))
+  ensuredPaneKeys.add(paneKey)
+  return handle
+}
+
+// Testing seam: clears the process-run cache so each test starts cold.
+export function resetSpeakingHandleCacheForTests(): void {
+  ensuredPaneKeys.clear()
 }

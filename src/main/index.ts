@@ -1326,14 +1326,18 @@ app.whenReady().then(async () => {
     onTerminalAgentStatus: (event) => {
       agentHookServer.ingestTerminalStatus(event)
       if (store) {
+        const settings = store.getSettings()
         // Mint the session's speaking Matrix handle from its worktree/repo
-        // display name on every status event — before the forwarder reads it and
-        // regardless of forward settings — so the room prefix reads
-        // `[orca matrix-adapter]` rather than `[orca 3ywa]`.
-        registerSpeakingHandle(store, event.paneKey, event.worktreeId)
+        // display name — regardless of the granular forward flags, so the name is
+        // ready for inbound @handle lookups too — but only when Matrix is enabled
+        // (the handle is unused otherwise), and only once per session (cached), to
+        // keep registry I/O off the hot path for non-Matrix users.
+        if (settings.matrixEnabled) {
+          registerSpeakingHandle(store, event.paneKey, event.worktreeId)
+        }
         // Opt-in: mirror agent-status transitions into the Matrix room, tagged
         // with the session handle. The forwarder no-ops unless the user enabled it.
-        forwardAgentStatusToMatrix(store.getSettings(), event)
+        forwardAgentStatusToMatrix(settings, event)
       }
     }
   })

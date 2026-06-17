@@ -88,6 +88,15 @@ describe('session-handle-registry', () => {
       expect(paneKeyForHandle('main-2')).toBe('tab-2:leaf-2')
     })
 
+    it('keeps a disambiguated handle within the length cap', () => {
+      const label = 'a-really-long-branch-name-that-keeps-going'
+      const first = registerSessionHandle('tab-x1:leaf', label)
+      const second = registerSessionHandle('tab-x2:leaf', label)
+      expect(second).not.toBe(first)
+      expect(second.length).toBeLessThanOrEqual(24)
+      expect(second).toMatch(/-\d+$/)
+    })
+
     it('falls back to the deterministic slug when the label yields nothing usable', () => {
       const handle = registerSessionHandle('tab-c:leaf-c', '///')
       expect(handle).toMatch(/^[0-9a-z]+$/)

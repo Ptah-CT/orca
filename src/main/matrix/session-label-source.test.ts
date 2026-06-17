@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { paneKeyForHandle } from './session-handle-registry'
 import {
   registerSpeakingHandle,
+  resetSpeakingHandleCacheForTests,
   resolveSessionLabel,
   type SessionLabelStore
 } from './session-label-source'
@@ -54,6 +55,7 @@ describe('registerSpeakingHandle', () => {
     tempHome = mkdtempSync(join(tmpdir(), 'orca-matrix-label-'))
     originalHome = process.env.HOME
     process.env.HOME = tempHome
+    resetSpeakingHandleCacheForTests()
   })
 
   afterEach(() => {
@@ -69,11 +71,19 @@ describe('registerSpeakingHandle', () => {
     const store = makeStore({ getWorktreeMeta: () => ({ displayName: 'matrix-adapter' }) })
     const handle = registerSpeakingHandle(store, 'tab:leaf', WORKTREE_ID)
     expect(handle).toBe('matrix-adapter')
-    expect(paneKeyForHandle(handle)).toBe('tab:leaf')
+    expect(paneKeyForHandle('matrix-adapter')).toBe('tab:leaf')
   })
 
   it('falls back to a deterministic slug when no label resolves', () => {
     const handle = registerSpeakingHandle(makeStore(), 'tab:leaf', undefined)
     expect(handle).toMatch(/^[0-9a-z]+$/)
+  })
+
+  it('skips re-registration for an already-ensured pane key this run', () => {
+    const store = makeStore({ getWorktreeMeta: () => ({ displayName: 'matrix-adapter' }) })
+    expect(registerSpeakingHandle(store, 'tab:leaf', WORKTREE_ID)).toBe('matrix-adapter')
+    // Second call is cached — returns undefined, but the handle stays resolvable.
+    expect(registerSpeakingHandle(store, 'tab:leaf', WORKTREE_ID)).toBeUndefined()
+    expect(paneKeyForHandle('matrix-adapter')).toBe('tab:leaf')
   })
 })

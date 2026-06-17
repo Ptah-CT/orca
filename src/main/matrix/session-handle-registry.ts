@@ -86,10 +86,13 @@ function slugifyHandle(label: string): string | null {
 
 // Persists a freshly minted (paneKey, handle) pair after a collision-free handle
 // has been chosen. The byHandle index makes inbound @handle lookups O(1).
+// Immutable: builds new maps instead of mutating the loaded registry, so a caller
+// still holding the pre-write object sees no surprise side effect.
 function persistHandle(registry: RegistryFile, paneKey: string, handle: string): string {
-  registry.byPaneKey[paneKey] = handle
-  registry.byHandle[handle] = paneKey
-  saveRegistry(registry)
+  saveRegistry({
+    byPaneKey: { ...registry.byPaneKey, [paneKey]: handle },
+    byHandle: { ...registry.byHandle, [handle]: paneKey }
+  })
   return handle
 }
 
@@ -123,7 +126,10 @@ export function registerSessionHandle(paneKey: string, preferredLabel?: string):
   let handle = base
   let suffix = 2
   while (registry.byHandle[handle] && registry.byHandle[handle] !== paneKey) {
-    handle = `${base}-${suffix}`
+    const tag = `-${suffix}`
+    // Keep the disambiguated handle within MAX_HANDLE_LENGTH: trim the base to
+    // make room for the suffix and re-trim any dash the cut exposed.
+    handle = `${base.slice(0, MAX_HANDLE_LENGTH - tag.length).replace(/-+$/g, '')}${tag}`
     suffix += 1
   }
   return persistHandle(registry, paneKey, handle)
