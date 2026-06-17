@@ -18,10 +18,11 @@
 #   * OWN KEY per engine: each reviewer authenticates with its OWN dedicated
 #     GitLab CI key (isoliertes, attribuierbares Billing) — NEVER the shared
 #     subscription or the Bifrost `good`-combo route that caused the drain.
-#   * HARD CEILINGS (belt + suspenders):
-#       - claude: `--max-budget-usd` — a real $-ceiling on its own key.
-#       - both:   a wall-clock `timeout` around the engine call.
-#       - both:   read-only mode (no edit/write/push tool can fire).
+#   * HARD CEILINGS (belt + suspenders) — KEIN $-Budget-Flag (die Runner-Logins
+#     sind nicht metered); die Schranken sind strukturell:
+#       - all: a wall-clock `timeout` around the engine call.
+#       - all: read-only mode (no edit/write/push tool can fire).
+#       - all: single-shot shape — one prompt, one answer, no agent/retry loop.
 #   * FAIL-LOUD (Repo-Doktrin): engine crash / no parseable findings / HTTP!=201
 #     CRASH the job (kein stilles exit 0). A CRITICAL finding -> exit 1 blocks MR.
 #
@@ -46,6 +47,15 @@
 set -euo pipefail
 
 ENGINE="${1:?usage: llm_review.sh <claude|opencode|agy>}"
+# Validate the engine VALUE up front — before WORKDIR/git/diff work runs — so an
+# unknown engine fails fast instead of doing setup it will throw away.
+case "${ENGINE}" in
+  claude | opencode | agy) ;;
+  *)
+    echo "[review] FEHLER: unbekannte Engine '${ENGINE}' (erlaubt: claude|opencode|agy)" >&2
+    exit 1
+    ;;
+esac
 WALL="${REVIEW_WALL_SECONDS:-600}"
 DIFF_MAX="${REVIEW_DIFF_MAX_BYTES:-200000}"
 WORKDIR="${CI_PROJECT_DIR:-$PWD}/.llm-review-${ENGINE}"
@@ -204,11 +214,14 @@ run_opencode() {
   log "opencode run (default-model aus Runner-Config${OPENCODE_REVIEW_MODEL:+, override=${OPENCODE_REVIEW_MODEL}}, single-shot)"
   # stderr NICHT verschlucken (der frühere 2>/dev/null verbarg den Crash-Grund) ->
   # in WORKDIR loggen und bei Fehler laut ausgeben.
-  if ! timeout "${WALL}" "${OPENCODE_BIN}" run "${INSTRUCTION}" \
+  # `cmd || rc=$?` (NOT `if ! cmd`): the `!` would invert the status, so `$?` in the
+  # then-block always read 0 and the error logged the wrong exit code on timeout/crash.
+  local rc=0
+  timeout "${WALL}" "${OPENCODE_BIN}" run "${INSTRUCTION}" \
         -f "${DIFF_FILE}" \
         "${model_args[@]}" \
-        > "${RAW_OUT}" 2>"${WORKDIR}/opencode.stderr"; then
-    rc=$?
+        > "${RAW_OUT}" 2>"${WORKDIR}/opencode.stderr" || rc=$?
+  if [ "${rc}" -ne 0 ]; then
     echo "[review:opencode] opencode exit ${rc} — stderr:" >&2
     tail -30 "${WORKDIR}/opencode.stderr" >&2
     die "opencode exit ${rc} (timeout/crash) — fail-loud, kein stilles Review."
@@ -228,21 +241,24 @@ run_agy() {
   log "agy -p (single-shot, sandbox, login=runner)"
   # stderr NICHT verschlucken (das frühere 2>/dev/null verbarg den Crash-Grund) ->
   # in WORKDIR loggen und bei Fehler laut ausgeben (wie run_opencode).
-  if ! timeout "${WALL}" "${agy}" -p --sandbox --print-timeout "${AGY_PRINT_TIMEOUT:-540s}" \
+  # `cmd || rc=$?` (NOT `if ! cmd`): the `!` would invert the status, so `$?` in the
+  # then-block always read 0 and the error logged the wrong exit code on timeout/crash.
+  local rc=0
+  timeout "${WALL}" "${agy}" -p --sandbox --print-timeout "${AGY_PRINT_TIMEOUT:-540s}" \
         < "${PROMPT_FILE}" \
-        > "${RAW_OUT}" 2>"${WORKDIR}/agy.stderr"; then
-    rc=$?
+        > "${RAW_OUT}" 2>"${WORKDIR}/agy.stderr" || rc=$?
+  if [ "${rc}" -ne 0 ]; then
     echo "[review:agy] agy exit ${rc} — stderr:" >&2
     tail -30 "${WORKDIR}/agy.stderr" >&2
     die "agy exit ${rc} (timeout/crash) — fail-loud, kein stilles Review."
   fi
 }
 
+# ENGINE is already validated up front, so these three arms are total.
 case "${ENGINE}" in
   claude)   run_claude ;;
   opencode) run_opencode ;;
   agy)      run_agy ;;
-  *) die "unbekannte Engine '${ENGINE}' (erlaubt: claude|opencode|agy)" ;;
 esac
 
 # ── 5. Extract the findings JSON (fail-loud if none) ────────────────────────
