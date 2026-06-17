@@ -17,6 +17,16 @@ export type OrcaSessionEnv = {
 
 export type SendResult = { ok: true; handle: string } | { ok: false; error: string }
 
+export type AskResult =
+  | { ok: true; answered: true; answer: string; handle?: string }
+  | { ok: true; answered: false; reason: 'timeout' | 'superseded'; handle?: string }
+  | { ok: false; error: string }
+
+// Buffer added to the agent-side fetch timeout on top of the requested ask
+// timeout, so the client keeps waiting until the server returns its (possibly
+// timeout) response rather than aborting first.
+const ASK_CLIENT_BUFFER_MS = 15_000
+
 export type SessionInfo = {
   handle: string | null
   roomId: string | null
@@ -50,10 +60,10 @@ function hookUrl(session: OrcaSessionEnv, path: string): string {
 async function fetchHook(
   session: OrcaSessionEnv,
   path: string,
-  init: { method: 'GET' | 'POST'; body?: string }
+  init: { method: 'GET' | 'POST'; body?: string; timeoutMs?: number }
 ): Promise<unknown> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), HOOK_REQUEST_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? HOOK_REQUEST_TIMEOUT_MS)
   try {
     const response = await fetch(hookUrl(session, path), {
       method: init.method,
@@ -99,6 +109,37 @@ export async function sendMatrixMessage(
       return { ok: true, handle: record.handle }
     }
     const error = typeof record.error === 'string' ? record.error : 'Failed to send Matrix message.'
+    return { ok: false, error }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) }
+  }
+}
+
+// Asks the operator a question in the Matrix room and BLOCKS until they reply or
+// the server-side ask timeout fires. The client fetch timeout sits above the ask
+// timeout (plus a buffer) so it waits for the server's response — including the
+// "answered:false, timeout" outcome — rather than aborting the held request.
+export async function askOperator(
+  session: OrcaSessionEnv,
+  question: string,
+  timeoutMs: number
+): Promise<AskResult> {
+  try {
+    const result = await fetchHook(session, '/matrix/ask', {
+      method: 'POST',
+      body: JSON.stringify({ paneKey: session.paneKey, question, timeoutMs }),
+      timeoutMs: timeoutMs + ASK_CLIENT_BUFFER_MS
+    })
+    const record = result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
+    const handle = typeof record.handle === 'string' ? record.handle : undefined
+    if (record.ok === true) {
+      if (record.answered === true && typeof record.answer === 'string') {
+        return { ok: true, answered: true, answer: record.answer, handle }
+      }
+      const reason = record.reason === 'superseded' ? 'superseded' : 'timeout'
+      return { ok: true, answered: false, reason, handle }
+    }
+    const error = typeof record.error === 'string' ? record.error : 'Failed to ask the operator.'
     return { ok: false, error }
   } catch (error) {
     return { ok: false, error: errorMessage(error) }

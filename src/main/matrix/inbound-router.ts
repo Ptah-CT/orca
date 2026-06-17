@@ -1,6 +1,7 @@
 import { getMatrixService } from './matrix-service'
 import { parseInboundHandle } from './matrix-event-format'
 import { paneKeyForHandle } from './session-handle-registry'
+import { hasPendingAsk, resolveAsk } from './operator-ask-registry'
 import type { InboundMatrixMessage } from './types'
 
 // Routes inbound Matrix room messages to the addressed Orca agent session. The
@@ -38,6 +39,18 @@ export async function routeInbound(
     // Why not lead with `@${handle}`: a reply starting with the handle token would
     // re-trigger the inbound parser, risking an error-message loop between relays.
     await replyLoud(message, `Handle "${handle}" is not a known Orca session.`)
+    return
+  }
+  // Ask precedence: if the session's agent is blocked in orca_ask_operator, the
+  // reply is the answer to that question — route it to the waiter, not the
+  // terminal (the agent isn't reading the terminal while it blocks). An empty
+  // reply is ignored so the ask keeps waiting for a real answer.
+  if (hasPendingAsk(paneKey)) {
+    const answer = rest.trim()
+    if (!answer) {
+      return
+    }
+    resolveAsk(paneKey, answer)
     return
   }
   const terminalHandle = runtime.getAgentStatusTerminalHandleForPaneKey(paneKey)

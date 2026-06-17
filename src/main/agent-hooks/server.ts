@@ -56,7 +56,13 @@ import {
 import { parseLegacyNumericPaneKey, parsePaneKey } from '../../shared/stable-pane-id'
 import type { LegacyPaneKeyAliasEntry } from '../../shared/types'
 import { normalizeAgentProviderSession } from '../../shared/agent-session-resume'
-import { MATRIX_SEND_PATH, MATRIX_SESSION_INFO_PATH, tryHandleMatrixRoute } from './matrix-route'
+import {
+  ASK_TIMEOUT_MAX_MS,
+  MATRIX_ASK_PATH,
+  MATRIX_SEND_PATH,
+  MATRIX_SESSION_INFO_PATH,
+  tryHandleMatrixRoute
+} from './matrix-route'
 
 export type { AgentHookSource }
 
@@ -1141,7 +1147,9 @@ export class AgentHookServer {
       }
 
       const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
-      const isMatrixRoute = pathname === MATRIX_SEND_PATH || pathname === MATRIX_SESSION_INFO_PATH
+      const isMatrixAsk = pathname === MATRIX_ASK_PATH
+      const isMatrixRoute =
+        pathname === MATRIX_SEND_PATH || pathname === MATRIX_SESSION_INFO_PATH || isMatrixAsk
 
       // Why: hook ingest is POST-only; reject other methods early, but let the
       // Matrix routes (which include a GET) be matched on their own method.
@@ -1151,12 +1159,19 @@ export class AgentHookServer {
         return
       }
 
-      // Why: bound request time so a slow/stalled client cannot hold a socket
-      // open indefinitely (slowloris-style). The hook endpoints are local and
-      // should complete in well under a second.
-      req.setTimeout(HOOK_REQUEST_SLOWLORIS_MS, () => {
-        req.destroy()
-      })
+      // Why: /matrix/ask is a deliberately long-held request (it blocks until the
+      // operator replies or the ask timeout fires). The short slowloris ceiling
+      // would destroy it mid-wait, so give it a socket timeout safely above the
+      // max ask timeout. All other routes keep the tight slowloris guard.
+      if (isMatrixAsk) {
+        req.setTimeout(ASK_TIMEOUT_MAX_MS + 30_000, () => {
+          req.destroy()
+        })
+      } else {
+        req.setTimeout(HOOK_REQUEST_SLOWLORIS_MS, () => {
+          req.destroy()
+        })
+      }
 
       if (isMatrixRoute) {
         try {

@@ -3,12 +3,18 @@ import type { InboundMatrixMessage } from './types'
 
 const sendToRoom = vi.fn(async () => ({ ok: true as const, eventId: '$reply' }))
 const paneKeyForHandle = vi.fn<(handle: string) => string | null>()
+const hasPendingAsk = vi.fn<(paneKey: string) => boolean>()
+const resolveAsk = vi.fn<(paneKey: string, answer: string) => boolean>()
 
 vi.mock('./matrix-service', () => ({
   getMatrixService: () => ({ sendToRoom, onInbound: vi.fn() })
 }))
 vi.mock('./session-handle-registry', () => ({
   paneKeyForHandle: (handle: string) => paneKeyForHandle(handle)
+}))
+vi.mock('./operator-ask-registry', () => ({
+  hasPendingAsk: (paneKey: string) => hasPendingAsk(paneKey),
+  resolveAsk: (paneKey: string, answer: string) => resolveAsk(paneKey, answer)
 }))
 
 import { routeInbound, type RuntimeDelivery } from './inbound-router'
@@ -29,6 +35,10 @@ describe('routeInbound', () => {
   beforeEach(() => {
     sendToRoom.mockClear()
     paneKeyForHandle.mockReset()
+    hasPendingAsk.mockReset()
+    hasPendingAsk.mockReturnValue(false)
+    resolveAsk.mockReset()
+    resolveAsk.mockReturnValue(true)
   })
 
   it('ignores unaddressed messages', async () => {
@@ -73,6 +83,37 @@ describe('routeInbound', () => {
     const runtime = makeRuntime()
     await routeInbound(runtime, inbound('@a3f9    '))
     expect(runtime.sendTerminal).not.toHaveBeenCalled()
+  })
+
+  it('routes the reply to a pending ask instead of the terminal', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    hasPendingAsk.mockReturnValue(true)
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('@a3f9 yes, proceed'))
+    expect(resolveAsk).toHaveBeenCalledWith('tab:leaf', 'yes, proceed')
+    expect(runtime.sendTerminal).not.toHaveBeenCalled()
+    expect(sendToRoom).not.toHaveBeenCalled()
+  })
+
+  it('keeps a pending ask waiting on an empty reply', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    hasPendingAsk.mockReturnValue(true)
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('@a3f9    '))
+    expect(resolveAsk).not.toHaveBeenCalled()
+    expect(runtime.sendTerminal).not.toHaveBeenCalled()
+  })
+
+  it('falls through to terminal delivery when no ask is pending', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    hasPendingAsk.mockReturnValue(false)
+    const runtime = makeRuntime()
+    await routeInbound(runtime, inbound('@a3f9 run the tests'))
+    expect(resolveAsk).not.toHaveBeenCalled()
+    expect(runtime.sendTerminal).toHaveBeenCalledWith('term-1', {
+      text: 'run the tests',
+      enter: true
+    })
   })
 
   it('replies loudly when delivery throws', async () => {

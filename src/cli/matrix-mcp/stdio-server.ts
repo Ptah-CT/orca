@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import {
+  askOperator,
   fetchSessionInfo,
   resolveSessionEnv,
   sendMatrixMessage,
@@ -17,6 +18,10 @@ const SESSION_PREAMBLE =
 
 const SEND_TOOL_NAME = 'orca_send_message'
 const SESSION_INFO_TOOL_NAME = 'orca_session_info'
+const ASK_TOOL_NAME = 'orca_ask_operator'
+
+// Default ask timeout in seconds; the hook server clamps to [5, 1800].
+const DEFAULT_ASK_TIMEOUT_SECONDS = 300
 
 type ToolResult = {
   content: { type: 'text'; text: string }[]
@@ -46,6 +51,36 @@ async function runSendMessage(session: OrcaSessionEnv, message: string): Promise
     )
   }
   return textResult(`Failed to send Matrix message: ${result.error}`, true)
+}
+
+async function runAskOperator(
+  session: OrcaSessionEnv,
+  question: string,
+  timeoutSeconds: number
+): Promise<ToolResult> {
+  const trimmed = question.trim()
+  if (!trimmed) {
+    return textResult('question must not be empty.', true)
+  }
+  const result = await askOperator(session, trimmed, timeoutSeconds * 1000)
+  if (!result.ok) {
+    return textResult(`Failed to ask the operator: ${result.error}`, true)
+  }
+  if (result.answered) {
+    return textResult(result.answer)
+  }
+  // isError so the agent knows it got no answer and must proceed without one,
+  // rather than treating an empty/normal result as a non-answer it can ignore.
+  if (result.reason === 'superseded') {
+    return textResult(
+      'This question was superseded by a newer ask for this session; no answer was received.',
+      true
+    )
+  }
+  return textResult(
+    `No answer from the operator within ${timeoutSeconds}s. Proceed without one.`,
+    true
+  )
 }
 
 async function runSessionInfo(session: OrcaSessionEnv): Promise<ToolResult> {
@@ -90,6 +125,34 @@ export function createMatrixMcpServer(env: NodeJS.ProcessEnv = process.env): Mcp
   )
 
   server.registerTool(
+    ASK_TOOL_NAME,
+    {
+      title: 'Ask the Orca operator a question and wait for the reply (Matrix)',
+      description:
+        `${SESSION_PREAMBLE} Posts a question to the operator's shared Matrix room (tagged ` +
+        "with this session's handle) and BLOCKS until the operator replies in the room or the " +
+        "timeout elapses, then returns the operator's answer. Use only when you genuinely need " +
+        'an answer before continuing; if it times out you must proceed without one.',
+      inputSchema: {
+        question: z.string().describe('The question to ask the operator.'),
+        timeoutSeconds: z
+          .number()
+          .optional()
+          .describe(
+            'How long to wait for a reply, in seconds (default 300; the server clamps to 5–1800).'
+          )
+      }
+    },
+    async ({ question, timeoutSeconds }) => {
+      const resolved = resolveSessionEnv(env)
+      if (!resolved.ok) {
+        return notInSessionResult(resolved.error)
+      }
+      return runAskOperator(resolved.env, question, timeoutSeconds ?? DEFAULT_ASK_TIMEOUT_SECONDS)
+    }
+  )
+
+  server.registerTool(
     SESSION_INFO_TOOL_NAME,
     {
       title: 'Get this Orca session’s Matrix info',
@@ -120,4 +183,4 @@ export async function runMatrixMcpServer(env: NodeJS.ProcessEnv = process.env): 
   })
 }
 
-export { SEND_TOOL_NAME, SESSION_INFO_TOOL_NAME }
+export { SEND_TOOL_NAME, SESSION_INFO_TOOL_NAME, ASK_TOOL_NAME }

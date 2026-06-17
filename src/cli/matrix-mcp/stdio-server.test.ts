@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { createMatrixMcpServer, SEND_TOOL_NAME, SESSION_INFO_TOOL_NAME } from './stdio-server'
+import {
+  ASK_TOOL_NAME,
+  createMatrixMcpServer,
+  SEND_TOOL_NAME,
+  SESSION_INFO_TOOL_NAME
+} from './stdio-server'
 
 type CapturedRequest = {
   method: string | undefined
@@ -60,14 +65,68 @@ describe('matrix-mcp stdio server', () => {
     hook = null
   })
 
-  it('initialize + tools/list exposes the two relay tools with session-scoped descriptions', async () => {
+  it('initialize + tools/list exposes the relay tools with session-scoped descriptions', async () => {
     const client = await connectClient({})
     const tools = await client.listTools()
     const names = tools.tools.map((t) => t.name).sort()
-    expect(names).toEqual([SEND_TOOL_NAME, SESSION_INFO_TOOL_NAME].sort())
+    expect(names).toEqual([SEND_TOOL_NAME, SESSION_INFO_TOOL_NAME, ASK_TOOL_NAME].sort())
     for (const tool of tools.tools) {
       expect(tool.description).toContain('running inside an Orca session')
     }
+    await client.close()
+  })
+
+  it('orca_ask_operator POSTs the question and returns the operator answer', async () => {
+    hook = await startFakeHookServer(() => ({
+      status: 200,
+      json: { ok: true, answered: true, answer: 'yes, proceed', handle: 'abcd' }
+    }))
+    const client = await connectClient({
+      ORCA_PANE_KEY: 'pane-42',
+      ORCA_AGENT_HOOK_PORT: String(hook.port),
+      ORCA_AGENT_HOOK_TOKEN: 'tok-123'
+    })
+
+    const result = await client.callTool({
+      name: ASK_TOOL_NAME,
+      arguments: { question: 'should I proceed?', timeoutSeconds: 30 }
+    })
+
+    const request = hook.captured[0]
+    expect(request.method).toBe('POST')
+    expect(request.url).toBe('/matrix/ask')
+    expect(request.token).toBe('tok-123')
+    expect(request.body).toEqual({
+      paneKey: 'pane-42',
+      question: 'should I proceed?',
+      timeoutMs: 30_000
+    })
+
+    const text = (result.content as { type: string; text: string }[])[0].text
+    expect(text).toBe('yes, proceed')
+    expect(result.isError).toBeFalsy()
+    await client.close()
+  })
+
+  it('orca_ask_operator returns an isError no-answer message on timeout', async () => {
+    hook = await startFakeHookServer(() => ({
+      status: 200,
+      json: { ok: true, answered: false, reason: 'timeout', handle: 'abcd' }
+    }))
+    const client = await connectClient({
+      ORCA_PANE_KEY: 'pane-42',
+      ORCA_AGENT_HOOK_PORT: String(hook.port),
+      ORCA_AGENT_HOOK_TOKEN: 'tok-123'
+    })
+
+    const result = await client.callTool({
+      name: ASK_TOOL_NAME,
+      arguments: { question: 'should I proceed?', timeoutSeconds: 5 }
+    })
+
+    expect(result.isError).toBe(true)
+    const text = (result.content as { type: string; text: string }[])[0].text
+    expect(text).toContain('No answer')
     await client.close()
   })
 

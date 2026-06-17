@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock the matrix module surfaces the route calls. handleForPaneKey is
 // deterministic-by-pane-key; sendToRoom/getStatus are stubbed per test.
+type AskOutcome =
+  | { answered: true; answer: string }
+  | { answered: false; reason: 'timeout' | 'superseded' }
+
 const sendToRoom = vi.fn<(body: string) => Promise<{ ok: boolean; error?: string }>>()
 const getStatus = vi.fn<() => Promise<{ enabled: boolean; roomId?: string }>>()
+const registerAsk = vi.fn<(paneKey: string, timeoutMs: number) => Promise<AskOutcome>>()
 
 vi.mock('../matrix/matrix-service', () => ({
   getMatrixService: () => ({ sendToRoom, getStatus })
@@ -13,6 +18,9 @@ vi.mock('../matrix/session-handle-registry', () => ({
 }))
 vi.mock('../matrix/matrix-event-format', () => ({
   formatHandlePrefix: (handle: string, body: string) => `[orca ${handle}] ${body}`
+}))
+vi.mock('../matrix/operator-ask-registry', () => ({
+  registerAsk: (paneKey: string, timeoutMs: number) => registerAsk(paneKey, timeoutMs)
 }))
 
 import { tryHandleMatrixRoute } from './matrix-route'
@@ -46,6 +54,7 @@ function makeRes(): FakeRes {
 beforeEach(() => {
   sendToRoom.mockReset()
   getStatus.mockReset()
+  registerAsk.mockReset()
 })
 
 describe('tryHandleMatrixRoute', () => {
@@ -107,6 +116,95 @@ describe('tryHandleMatrixRoute', () => {
       roomId: '!room:server',
       enabled: true
     })
+  })
+
+  it('POST /matrix/ask sends the question, waits, and returns the answer', async () => {
+    sendToRoom.mockResolvedValue({ ok: true })
+    registerAsk.mockResolvedValue({ answered: true, answer: 'go for it' })
+    const req = { method: 'POST', url: '/matrix/ask' } as never
+    const res = makeRes()
+
+    const handled = await tryHandleMatrixRoute(req, res as never, '/matrix/ask', {
+      paneKey: 'pane-1',
+      question: 'proceed?',
+      timeoutMs: 12_000
+    })
+
+    expect(handled).toBe(true)
+    expect(sendToRoom).toHaveBeenCalledWith('[orca h-pane-1] proceed?')
+    expect(registerAsk).toHaveBeenCalledWith('pane-1', 12_000)
+    expect(res.statusCode).toBe(200)
+    expect(JSON.parse(res.body ?? '{}')).toEqual({
+      ok: true,
+      answered: true,
+      answer: 'go for it',
+      handle: 'h-pane-1'
+    })
+  })
+
+  it('POST /matrix/ask returns ok:true answered:false on timeout', async () => {
+    sendToRoom.mockResolvedValue({ ok: true })
+    registerAsk.mockResolvedValue({ answered: false, reason: 'timeout' })
+    const req = { method: 'POST', url: '/matrix/ask' } as never
+    const res = makeRes()
+
+    await tryHandleMatrixRoute(req, res as never, '/matrix/ask', {
+      paneKey: 'pane-1',
+      question: 'proceed?'
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(JSON.parse(res.body ?? '{}')).toEqual({
+      ok: true,
+      answered: false,
+      reason: 'timeout',
+      handle: 'h-pane-1'
+    })
+  })
+
+  it('POST /matrix/ask clamps the timeout to the floor', async () => {
+    sendToRoom.mockResolvedValue({ ok: true })
+    registerAsk.mockResolvedValue({ answered: false, reason: 'timeout' })
+    const req = { method: 'POST', url: '/matrix/ask' } as never
+    const res = makeRes()
+
+    await tryHandleMatrixRoute(req, res as never, '/matrix/ask', {
+      paneKey: 'pane-1',
+      question: 'proceed?',
+      timeoutMs: 10
+    })
+
+    expect(registerAsk).toHaveBeenCalledWith('pane-1', 5_000)
+  })
+
+  it('POST /matrix/ask reports a send failure without registering a waiter', async () => {
+    sendToRoom.mockResolvedValue({ ok: false, error: 'client not running' })
+    const req = { method: 'POST', url: '/matrix/ask' } as never
+    const res = makeRes()
+
+    await tryHandleMatrixRoute(req, res as never, '/matrix/ask', {
+      paneKey: 'pane-1',
+      question: 'proceed?'
+    })
+
+    expect(registerAsk).not.toHaveBeenCalled()
+    expect(res.statusCode).toBe(200)
+    expect(JSON.parse(res.body ?? '{}')).toEqual({
+      ok: false,
+      handle: 'h-pane-1',
+      error: 'client not running'
+    })
+  })
+
+  it('POST /matrix/ask rejects a missing question', async () => {
+    const req = { method: 'POST', url: '/matrix/ask' } as never
+    const res = makeRes()
+
+    await tryHandleMatrixRoute(req, res as never, '/matrix/ask', { paneKey: 'pane-1' })
+
+    expect(res.statusCode).toBe(400)
+    expect(sendToRoom).not.toHaveBeenCalled()
+    expect(registerAsk).not.toHaveBeenCalled()
   })
 
   it('returns false for an unrelated path so the caller falls through', async () => {
