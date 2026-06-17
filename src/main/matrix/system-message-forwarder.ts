@@ -30,11 +30,6 @@ export type AgentStatusForwardEvent = {
   }
 }
 
-// A Matrix room message can hold far more than an OS toast (which caps at ~180),
-// but an unbounded assistant message would flood the room — cap the mirrored
-// summary at a generous-but-bounded length.
-const SUMMARY_MAX_LENGTH = 1500
-
 const lastForwardedState = new Map<string, string>()
 
 // `blocked` (waiting on the user) and an interrupted end are the "needs
@@ -43,18 +38,12 @@ function isAttention(payload: AgentStatusForwardEvent['payload']): boolean {
   return payload.state === 'blocked' || payload.interrupted === true
 }
 
-// Trims surrounding whitespace and truncates with an ellipsis at a UTF-16-safe
-// boundary (never split a surrogate pair). Newlines inside the message are kept
-// — Matrix m.text renders them, unlike the single-line OS-toast preview.
+// Trims surrounding whitespace and forwards the assistant message in full — a
+// Matrix room message holds far more than an OS toast, so the summary is mirrored
+// uncut (issue #13). Newlines inside the message are kept — Matrix m.text renders
+// them, unlike the single-line OS-toast preview.
 function normalizeSummary(value: string | undefined): string {
-  const trimmed = value?.trim() ?? ''
-  if (trimmed.length <= SUMMARY_MAX_LENGTH) {
-    return trimmed
-  }
-  const truncated = trimmed.slice(0, SUMMARY_MAX_LENGTH - 1)
-  const lastCode = truncated.charCodeAt(truncated.length - 1)
-  const safe = lastCode >= 0xd800 && lastCode <= 0xdbff ? truncated.slice(0, -1) : truncated
-  return `${safe}…`
+  return value?.trim() ?? ''
 }
 
 function describeStatus(payload: AgentStatusForwardEvent['payload']): string {
