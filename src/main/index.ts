@@ -95,6 +95,8 @@ import { ClaudeRuntimeAuthService } from './claude-accounts/runtime-auth-service
 import { StarNagService } from './star-nag/service'
 import { agentHookServer } from './agent-hooks/server'
 import { maybeAutoRenameBranchOnFirstWork } from './agent-hooks/first-work-branch-rename'
+import { renameWorktreeFolderOnFirstWork } from './agent-hooks/first-work-folder-rename'
+import { moveWorktree } from './git/worktree'
 import { getRepoIdFromWorktreeId } from '../shared/worktree-id'
 import { parseWorkspaceKey } from '../shared/workspace-scope'
 import { setMigrationUnsupportedPtyListener } from './agent-hooks/migration-unsupported-pty-state'
@@ -113,6 +115,10 @@ import { initializeBrowserSessionsForApp } from './browser/browser-session-start
 import { setUnreadDockBadgeCount } from './dock/unread-badge'
 import { AutomationService } from './automations/service'
 import { createHeadlessAutomationOutputSnapshotBuffer } from './automations/headless-dispatch'
+import { composeAutomationDispatchPrompt } from '../shared/automation-webhook'
+import { WebhookServer } from './webhooks/webhook-server'
+import { generateWebhookSecret } from './webhooks/webhook-secret'
+import { getDefaultWebhookServerSettings } from '../shared/constants'
 import { AgentAwakeService } from './agent-awake-service'
 import {
   getCrashBreadcrumbSnapshot,
@@ -179,6 +185,8 @@ let unsubscribeAgentAwakeStatusChanges: (() => void) | null = null
 let watcherShutdownPromise: Promise<void> | null = null
 let watcherShutdownDone = false
 let automations: AutomationService | null = null
+let webhookServer: WebhookServer | null = null
+let unsubscribeWebhookSettings: (() => void) | null = null
 let keybindings: KeybindingService | null = null
 let expectedRendererReload: { webContentsId: number; until: number } | null = null
 let firstWindowStartupServicesReady: Promise<void> = Promise.resolve()
@@ -193,6 +201,12 @@ const appImageCliRedirect = maybeRedirectAppImageCliLaunch({
 if (appImageCliRedirect.redirected) {
   app.exit(appImageCliRedirect.status)
 }
+
+// Kill switch for the first-work on-disk folder rename. The renderer reconciles a
+// worktree id change via migrateWorktreeIdentity + a rename-aware worktrees:changed
+// handler, so an old->new id change is no longer mistaken for a deletion. Flip off
+// to disable the on-disk move (branch + display rename still happen) if needed.
+const ENABLE_FIRST_WORK_FOLDER_RENAME = false
 
 // Why: the store/runtime singletons live here in index.ts; injecting them keeps
 // the rename orchestrator free of module-level state and unit-testable.
@@ -270,6 +284,19 @@ function maybeAutoRenameBranchOnFirstWorkFromHook(event: {
           firstAgentMessageRenameError: null
         })
       },
+      renameWorktreeFolder: ENABLE_FIRST_WORK_FOLDER_RENAME
+        ? (worktreeId, newLeaf) =>
+            renameWorktreeFolderOnFirstWork(worktreeId, newLeaf, {
+              getRepo: (repoId) => currentStore.getRepo(repoId),
+              getSettings: () => currentStore.getSettings(),
+              migrateWorktreeIdentity: (oldId, newId) =>
+                currentStore.migrateWorktreeIdentity(oldId, newId),
+              notifyWorktreeRenamed: (repoId, oldId, newId) =>
+                currentRuntime.notifyWorktreeFolderRenamed(repoId, oldId, newId),
+              pathExists: async (candidate) => existsSync(candidate),
+              moveWorktree
+            })
+        : undefined,
       setRenameError: (worktreeId, error) => {
         // Skip the write + renderer push when nothing changes — benign skips
         // clear the error on every settled worktree, most of which never had one.
@@ -1339,7 +1366,10 @@ app.whenReady().then(async () => {
         // with the session handle. The forwarder no-ops unless the user enabled it.
         forwardAgentStatusToMatrix(settings, event)
       }
-    }
+    },
+    // Why: hook-reported agent status is the same source the desktop sidebar
+    // reads. worktree.ps pulls it at query time so mobile shows the same agents.
+    getAgentStatusSnapshot: () => agentHookServer.getStatusSnapshot()
   })
   runtime = runtimeService
   // Wire the Matrix adapter's inbound router so room messages addressed to a
@@ -1359,6 +1389,9 @@ app.whenReady().then(async () => {
           let terminalSessionId: string | null = null
           let workspaceId: string
           let workspaceDisplayName: string | null = null
+          // Why: webhook-triggered runs append the request body to the prompt;
+          // keep this in sync with the renderer dispatch path.
+          const dispatchPrompt = composeAutomationDispatchPrompt(automation, run)
 
           if (automation.workspaceMode === 'new_per_run') {
             const created = await runtimeService.createManagedWorktree({
@@ -1369,7 +1402,7 @@ app.whenReady().then(async () => {
               activate: false,
               createdWithAgent: automation.agentId,
               startupAgent: automation.agentId,
-              startupPrompt: automation.prompt,
+              startupPrompt: dispatchPrompt,
               telemetrySource: 'unknown'
             })
             terminalHandle = created.startupTerminal?.handle ?? ''
@@ -1390,7 +1423,7 @@ app.whenReady().then(async () => {
               `id:${automation.workspaceId}`,
               {
                 agent: automation.agentId,
-                prompt: automation.prompt,
+                prompt: dispatchPrompt,
                 title: run.title
               }
             )
@@ -1436,6 +1469,25 @@ app.whenReady().then(async () => {
       : undefined
   })
   runtimeService.setAutomationService(automations)
+  // Why: inbound-webhook listener (issue #2). The bind interface/port live in
+  // settings; apply() starts/stops/rebinds to match, and the settings
+  // subscription keeps it in sync when the user changes the config live.
+  const automationsService = automations
+  webhookServer = new WebhookServer({
+    getAutomation: (id) => store!.listAutomations().find((entry) => entry.id === id),
+    triggerWebhook: (id, delivery) => automationsService.triggerWebhook(id, delivery)
+  })
+  void webhookServer.apply(store!.getSettings().webhookServer ?? getDefaultWebhookServerSettings())
+  unsubscribeWebhookSettings?.()
+  unsubscribeWebhookSettings = store!.onSettingsChanged((updates) => {
+    if ('webhookServer' in updates) {
+      void webhookServer?.apply(
+        store!.getSettings().webhookServer ?? getDefaultWebhookServerSettings()
+      )
+    }
+  })
+  ipcMain.handle('automations:webhookEndpoint', () => webhookServer?.getEndpoint() ?? null)
+  ipcMain.handle('automations:generateWebhookSecret', () => generateWebhookSecret())
   runtimeService.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   runtimeService.setCommitMessageAgentEnvironmentResolvers({
     // Why: local Codex hooks and auth now live in Orca's managed runtime home
@@ -1684,6 +1736,9 @@ app.on('will-quit', (e) => {
   // agent_start events with no matching stops.
   starNag?.stop()
   automations?.stop()
+  unsubscribeWebhookSettings?.()
+  unsubscribeWebhookSettings = null
+  webhookServer?.stop()
   setUnreadDockBadgeCount(0)
   agentHookServer.stop()
   stats?.flush()

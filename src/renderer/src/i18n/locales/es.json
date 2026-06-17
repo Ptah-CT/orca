@@ -165,7 +165,9 @@
         "editor": {
           "dcb521ed29": "Este archivo se encuentra en estado de conflicto, pero no hay ningún archivo de árbol de trabajo disponible para editar.",
           "51f15c37d3": "No se puede abrir el directorio: {{value0}}",
-          "f2e00db373": "Archivo no encontrado: {{value0}}"
+          "f2e00db373": "Archivo no encontrado: {{value0}}",
+          "checkRunDetailsUnavailable": "No details are available for this check.",
+          "checkRunDetailsLoadFailed": "Failed to load check details."
         },
         "github": {
           "f129c42773": "GitHub no devolvió el nuevo comentario.",
@@ -507,7 +509,10 @@
         "b2ead86962": "No se pudo resolver la base de relaciones públicas.",
         "a9ff236145": "Algunos archivos adjuntos no se pudieron cargar.",
         "3db83fc58a": "No hay ninguna ruta de proyecto remoto disponible para los archivos adjuntos.",
-        "ba6cb77082": "No se pudo conectar al proyecto."
+        "ba6cb77082": "No se pudo conectar al proyecto.",
+        "chooseOrAddProjectBeforeWorkspace": "Elige o agrega un proyecto antes de crear un espacio de trabajo.",
+        "folderWorkspaceCreateFailedTitle": "No se pudo crear el espacio de trabajo de carpeta",
+        "folderWorkspaceCreateFailedMessage": "No se pudo crear el espacio de trabajo de carpeta. Revisa los detalles del error de arriba e inténtalo de nuevo."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "No se pudieron cargar los archivos eliminados.",
@@ -589,7 +594,9 @@
         "b1c2f8b0ac": "Cambio de cuenta opcional para Claude, Codex, Gemini y OpenCode Go.",
         "f70ac54d38": "Cuentas de proveedores de IA",
         "4121f7a0a2": "Administre agents de IA, establezca un valor predeterminado y personalice comandos.",
-        "b49abbd2f7": "Agents"
+        "b49abbd2f7": "Agents",
+        "devRulesTitle": "Dev Rules",
+        "devRulesDescription": "Coding principles and additive system messages for agents, scoped globally or per project."
       }
     },
     "components": {
@@ -1032,6 +1039,9 @@
         "7711ad5122": "Comando de configuración local",
         "e5db1b0419": "Comando de configuración combinado",
         "addProjectBeforeWorkspace": "Agregue un proyecto antes de crear un espacio de trabajo.",
+        "connectProjectFirst": "Conecta este proyecto primero",
+        "connectSourceLookup": "Conectar",
+        "reconnectSourceLookup": "Volver a conectar",
         "sshNotConnected": "SSH not connected",
         "connectingSsh": "Connecting SSH...",
         "sshAuthenticationFailed": "SSH authentication failed",
@@ -1251,7 +1261,7 @@
         "92b0f9d921": "está autenticado y vuelve a intentarlo.",
         "cd8c34aac1": "gh",
         "cf82170065": "No se pudo destacar el repo. Cerciorarse",
-        "30c36231c1": "Si Orca te ha ahorrado tiempo, una estrella de GitHub es de gran ayuda. Ayuda a otros desarrolladores a descubrir el proyecto y mantiene al equipo motivado para implementar mejoras.",
+        "30c36231c1": "Orca es de código abierto. Si te ayudó hoy, una estrella en GitHub ayuda a otros desarrolladores a encontrarlo.",
         "b5e685e4d9": "Despedir",
         "5f6df21046": "¿Disfrutando de Orca?",
         "2d67b6c849": "Dar estrella en GitHub",
@@ -1260,7 +1270,7 @@
         "996bf76e46": "Abre GitHub para terminar en tu navegador.",
         "d32015fec7": "Abriendo...",
         "157bb5ecbb": "Abrir GitHub",
-        "8c967b4d15": "Ahora no",
+        "8c967b4d15": "Más tarde",
         "73dfd4eb8d": "No volver a preguntar"
       },
       "TaskPage": {
@@ -1793,7 +1803,8 @@
             "fd15491034": "Abrir vista en GitHub",
             "22df63c393": "Los datos de la subemisión no están disponibles para su token.",
             "067119985c": "Búsqueda de GitHub, p. cesionario:@yo es:abierto",
-            "1850fceac8": "{{value0}}/{{value1}} no se agrega a Orca. Agréguelo para comenzar a trabajar o ábralo en GitHub."
+            "1850fceac8": "{{value0}}/{{value1}} no se agrega a Orca. Agréguelo para comenzar a trabajar o ábralo en GitHub.",
+            "1aa7c952b9": "Project view"
           },
           "slug": {
             "dialog": {
@@ -2221,7 +2232,14 @@
             "ebd2fa844d": "Cerca",
             "1d1a7a9c1f": "Cancelar",
             "6b9a6975f8": "La terminal todavía tiene un proceso en ejecución. Si cierra la terminal, el proceso finalizará.",
-            "78b79d854d": "¿Cerrar terminal?"
+            "78b79d854d": "¿Cerrar terminal?",
+            "stop_agent_title": "¿Detener este agente?",
+            "stop_command_title": "¿Detener comando en ejecución?",
+            "stop_agent_description": "Al cerrar esta terminal, se detendrá el trabajo actual del agente.",
+            "stop_command_description": "Al cerrar esta terminal, se detendrá el comando que se está ejecutando en ella.",
+            "dont_ask_again": "No volver a preguntar para terminales en ejecución",
+            "stop_agent_confirm": "Detener agente",
+            "stop_command_confirm": "Detener y cerrar"
           },
           "MobileDriverOverlay": {
             "c6460cf584": "Devolver",
@@ -2440,7 +2458,9 @@
             "efb33546ff": "Git bash",
             "1a8af49530": "Mensaje CMD",
             "2148f65e04": "PowerShell",
-            "ab589350e5": "No se pudo generar el comando de inicio para {{value0}}."
+            "ab589350e5": "No se pudo generar el comando de inicio para {{value0}}.",
+            "7a9b4af2af": "Desplazar pestañas a la izquierda",
+            "232e075b07": "Desplazar pestañas a la derecha"
           },
           "TabBarCreateEntry": {
             "d62d63b807": "crear archivo",
@@ -2450,7 +2470,7 @@
             "39676a184c": "Abra cualquier archivo, URL, agente, ..."
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Agregar comando",
+            "a2c7a33831": "Comando",
             "20bbd75896": "Sin comandos",
             "b82e237a4b": "Comandos más rápidos",
             "85482c57bc": "Ejecutar comando rápido",
@@ -2681,7 +2701,7 @@
             "97957ad3a3": "Conecte las cuentas de su proveedor de IA para ver su uso en tiempo real y cambiar fácilmente entre cuentas.",
             "9a542f46c7": "Ocultar de la barra de estado",
             "84c3b15dca": "Límites de uso del Agent",
-            "d663430cf9": "Conecte una cuenta de IA para ver el uso"
+            "d663430cf9": "Configurar seguimiento de uso"
           },
           "UpdateStatusSegment": {
             "5cd13105a3": "La actualización falló. Haga clic para ampliar.",
@@ -3671,6 +3691,9 @@
         "WorktreeCardAgents": {
           "1b0a156717": "Agents"
         },
+        "WorktreeCardReviewDetailSection": {
+          "reviewHeader": "{{value0}} #{{value1}}"
+        },
         "WorktreeCardMeta": {
           "3e65e11cc6": "Metadatos del espacio de trabajo",
           "c7fa72ead0": "Editar notas",
@@ -3908,7 +3931,9 @@
           "0dc4d1b657": "Introduzca una ruta de servidor para el destino del clon."
         },
         "useAddRepoLocalFolderFlow": {
-          "7ab10e4974": "Utilice una ruta de servidor para agregar proyectos desde un tiempo de ejecución remoto."
+          "7ab10e4974": "Utilice una ruta de servidor para agregar proyectos desde un tiempo de ejecución remoto.",
+          "skippedBatchFolders": "Se omitieron algunas carpetas",
+          "skippedBatchFoldersDescription": "Agrega las carpetas omitidas de forma individual para revisarlas o confirmarlas."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} falló",
@@ -4028,7 +4053,7 @@
           "create": "Crear espacio de trabajo",
           "sourceProject": "Origen de tareas",
           "chooseSourceProject": "Elige el origen de tareas",
-          "createStart": "Create & Start Agent"
+          "createFailed": "No se pudo crear el espacio de trabajo de carpeta."
         },
         "ProjectOrderManualDefaultNotice": {
           "a1f4c2d8e0": "El orden manual de proyectos ahora es el predeterminado",
@@ -4274,7 +4299,13 @@
           "cfb3f35775": "Arguments",
           "6f99bf5dd0": "No default arguments",
           "8fbe1f37c1": "Environment",
-          "2d133152fa": "No default environment"
+          "2d133152fa": "No default environment",
+          "agentPermissions": "Agent Permissions",
+          "agentPermissionsInfo": "Agent permissions info",
+          "agentPermissionsTooltip": "Custom agent arguments stay unchanged when switching modes.",
+          "agentPermissionsDescription": "Choose whether Orca launches agents with fewer permission prompts or with manual checks.",
+          "agentPermissionsYolo": "Yolo",
+          "agentPermissionsManual": "Manual"
         },
         "AppIconSelector": {
           "d5a112dc9b": "Icono siguiente",
@@ -4324,7 +4355,8 @@
             "tintColorDescription": "El color que se mezcla en la superficie de la barra lateral izquierda.",
             "tintOpacity": "Intensidad del tinte",
             "tintOpacityDescription": "Controla con qué fuerza se mezcla el tinte en la barra lateral."
-          }
+          },
+          "workspaceCardLayoutGuidance": "Usa el menú de opciones de la barra lateral de espacios de trabajo > Diseño de tarjeta > Compacto."
         },
         "AutoRenameBranchFromWorkSetting": {
           "1626524572": "Nautilus",
@@ -4610,7 +4642,7 @@
           "e7bb06007c": "Red Local",
           "4a73f5217a": "Apple Events para scripts que controlan otras aplicaciones locales.",
           "e119f0d66b": "Automatización",
-          "7ca17b62c8": "Acceso persistente a carpetas protegidas desde sesiones de terminal.",
+          "7ca17b62c8": "Recomendado cuando proyectos, worktrees o archivos con enlaces simbólicos usan carpetas protegidas de macOS.",
           "c566bca278": "Acceso completo al disco",
           "9f35980756": "Herramientas de inyección de pulsaciones de teclas, control de ventanas y automatización de UI.",
           "5b2f22ca2d": "Accesibilidad",
@@ -4634,7 +4666,16 @@
           "f63ea281e3": "Feed integrado en la barra lateral izquierda para completar agentes y estados de bloqueo.",
           "ca2219fe5e": "Muestra una pequeña mascota animada fijada en la esquina inferior derecha. Elige un personaje (Claudino, OpenCode, Gremlin) o carga tu propio PNG, APNG, GIF, WebP, JPG o SVG desde el menú de mascotas de la barra de estado. Ocultarlo en cualquier momento desde el mismo menú sin desactivar esta configuración.",
           "dd6f0a1d45": "Mascota",
-          "0e89a574ae": "Mascota animada flotante en la esquina inferior derecha."
+          "0e89a574ae": "Mascota animada flotante en la esquina inferior derecha.",
+          "agentHibernation": {
+            "copy": "Detiene los terminales de agentes en segundo plano que estén inactivos después del intervalo configurado y reanuda las sesiones compatibles cuando las vuelves a abrir. Experimental mientras ajustamos el modelo de seguridad.",
+            "description": "Detiene los terminales de agentes en segundo plano que estén inactivos después del intervalo configurado y reanuda las sesiones compatibles cuando las vuelves a abrir.",
+            "idleMinutesDescription": "Cuántos minutos inactivo debe esperar un agente en segundo plano completado antes de que Orca pueda hibernarlo.",
+            "idleMinutesLabel": "Hibernar después de",
+            "idleMinutesSuffix": "minutos",
+            "title": "Hibernación de agentes",
+            "toggleLabel": "Alternar hibernación de agentes"
+          }
         },
         "FloatingWorkspacePane": {
           "aeaf76fda9": "Barra de estado",
@@ -5630,7 +5671,9 @@
           "9abb9be3bc": "Configuración",
           "23c6874fdf": "Capacidades de IA",
           "2309068a6f": "destructivo",
-          "65358016ea": "Desechar"
+          "65358016ea": "Desechar",
+          "devRulesTitle": "Dev Rules",
+          "devRulesDescription": "Coding principles and additive system messages written into each worktree’s AGENTS.md and CLAUDE.md."
         },
         "SettingsFormControls": {
           "42a4d15a30": "No hay fuentes coincidentes.",
@@ -6004,7 +6047,9 @@
           "af0c3b6e39": "En Windows, haga clic derecho y pegue el portapapeles en la terminal. Utilice Ctrl+clic derecho para abrir el menú contextual.",
           "29154326bb": "en",
           "ab20575a8a": "apagado",
-          "ab3a1f9068": "wsl.exe"
+          "ab3a1f9068": "wsl.exe",
+          "ask_before_closing_running_terminals_title": "Ask Before Closing Running Terminals",
+          "ask_before_closing_running_terminals_description": "Show a confirmation before closing a terminal that has a running command or agent."
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Vista previa del tema {{value0}}",
@@ -6298,7 +6343,9 @@
             "5784ae8c43": "rebautizar",
             "8a17fd6026": "estable",
             "a79d266f71": "sesión",
-            "afbf35be68": "sesión estable"
+            "afbf35be68": "sesión estable",
+            "agentPermissions": "Agent Permissions",
+            "agentPermissionsDescription": "Switch agent permission defaults between Yolo and Manual."
           }
         },
         "appearance": {
@@ -6415,6 +6462,17 @@
             "leftSidebarAppearance": {
               "title": "Apariencia de la barra lateral izquierda",
               "description": "Haz que la barra lateral izquierda coincida con tu terminal, conserve el valor predeterminado o use un tinte."
+            },
+            "workspaceCardLayout": {
+              "title": "Diseño de tarjetas de espacios de trabajo",
+              "description": "Cambia entre tarjetas de espacios de trabajo compactas y detalladas desde el menú de opciones de la barra lateral de espacios de trabajo.",
+              "compact": "compacto",
+              "compactDisplay": "vista compacta",
+              "workspaceCards": "tarjetas de espacios de trabajo",
+              "worktreeCards": "tarjetas de worktree",
+              "cardLayout": "diseño de tarjeta",
+              "workspaceOptions": "opciones de espacios de trabajo",
+              "detailed": "detallado"
             }
           }
         },
@@ -6605,7 +6663,7 @@
               "a0c19119fb": "descargas",
               "4438f81bfa": "documentos",
               "c10e36cbd1": "acceso completo al disco",
-              "05ab708ee5": "Abra el panel de privacidad de macOS para obtener un amplio acceso a los archivos del terminal.",
+              "05ab708ee5": "Abra el panel de privacidad de macOS para acceder a archivos de proyectos y worktrees protegidos.",
               "bbf543a3a1": "Acceso completo al disco",
               "7f145a3984": "ventana",
               "5610022e1e": "automatización",
@@ -6675,7 +6733,17 @@
             "b54cea709b": "compañero",
             "051203d37c": "mascota",
             "6b5a56ac35": "Mascota animada flotante en la esquina inferior derecha.",
-            "87d99e634b": "Mascota"
+            "87d99e634b": "Mascota",
+            "agentHibernation": {
+              "agent": "agente",
+              "agents": "agentes",
+              "description": "Detiene los terminales de agentes en segundo plano que estén inactivos después del intervalo configurado y reanuda las sesiones compatibles cuando se vuelven a abrir.",
+              "hibernate": "hibernar",
+              "minutes": "minutos",
+              "sleep": "suspender",
+              "terminal": "terminal",
+              "title": "Hibernación de agentes"
+            }
           }
         },
         "floating": {
@@ -7301,7 +7369,9 @@
             "host": "host",
             "ssh": "ssh",
             "remote": "remote",
-            "vm": "vm"
+            "vm": "vm",
+            "keepForkUpToDate": "Mantener el fork actualizado",
+            "keepForkUpToDateDescription": "Avanza este fork de forma segura desde upstream con fast-forward."
           }
         },
         "runtime": {
@@ -7587,7 +7657,9 @@
               "description": "Import theme YAML files as Orca terminal themes.",
               "keyword_yaml": "yaml",
               "keyword_custom": "custom"
-            }
+            },
+            "ask_before_closing_running_terminals_title": "Ask Before Closing Running Terminals",
+            "ask_before_closing_running_terminals_description": "Show a confirmation before closing a terminal that has a running command or agent."
           },
           "windows": {
             "search": {
@@ -7882,6 +7954,74 @@
           "autostart_interval": "Check interval",
           "autostart_interval_desc": "How often Orca polls GitLab for newly-assigned issues.",
           "autostart_interval_suffix": "seconds"
+        },
+        "DevRulesList": {
+          "scopeGlobal": "Global",
+          "scopeMissing": "Missing project",
+          "untitled": "Untitled rule",
+          "toggleAria": "Enable {{value0}}",
+          "noContent": "No rule text yet",
+          "editAria": "Edit {{value0}}",
+          "removeAria": "Remove {{value0}}",
+          "empty": "No dev rules yet."
+        },
+        "DevRulesPane": {
+          "deleteTitle": "Delete “{{value0}}”?",
+          "deleteDescription": "This dev rule will be removed from your saved list. Existing worktrees update when you create a new one or re-apply rules.",
+          "deleteConfirm": "Delete",
+          "title": "Dev Rules",
+          "description": "Coding principles and additive system messages written into each worktree’s AGENTS.md and CLAUDE.md. Enabled rules apply to new worktrees.",
+          "addRule": "Add Rule",
+          "applied": "Dev rules applied to {{value0}} worktree(s).",
+          "applyFailed": "Could not apply dev rules to existing worktrees.",
+          "applyTooltip": "Re-write enabled rules into every existing worktree’s AGENTS.md and CLAUDE.md.",
+          "applyExisting": "Apply to worktrees"
+        },
+        "dev": {
+          "rules": {
+            "search": {
+              "title": "Dev Rules",
+              "description": "Coding principles and additive system messages written into each worktree’s AGENTS.md and CLAUDE.md, scoped globally or per project."
+            }
+          }
+        },
+        "WebhookServerSetting": {
+          "08a0db238d": "0.0.0.0 exposes the receiver to your whole network. Set a per-automation secret on each webhook trigger.",
+          "fabf4be778": "Listener is not running.",
+          "657a5c0ffb": "Listening on {{value0}}:{{value1}}.",
+          "56f3edce73": "Listener error: {{value0}}",
+          "029f99d666": "Port",
+          "0471c7e071": "Use 127.0.0.1 for local only, or a LAN IP / 0.0.0.0 to accept requests from other hosts.",
+          "2c8ce1e9b1": "Bind address",
+          "d799d4c875": "Let incoming webhooks trigger automations.",
+          "fde97ffd63": "Enable webhook receiver"
+        },
+        "RepositoryForkSyncSection": {
+          "defaultBranch": "rama predeterminada",
+          "synced": "Fork actualizado",
+          "syncedDescriptionSingular": "Se adelantó {{branch}} con fast-forward 1 commit.",
+          "syncedDescriptionPlural": "Se adelantó {{branch}} con fast-forward {{count}} commits.",
+          "upToDate": "El fork ya está actualizado",
+          "upToDateDescription": "{{branch}} ya coincide con upstream.",
+          "missingOrigin": "Falta el remoto origin.",
+          "missingUpstream": "Falta el remoto upstream.",
+          "upstreamMismatch": "El remoto upstream ya no coincide con este fork.",
+          "missingUpstreamBranch": "No se pudo resolver la rama predeterminada de upstream.",
+          "missingOriginBranch": "origin no tiene la rama predeterminada de upstream.",
+          "diverged": "origin tiene commits que no están en upstream.",
+          "blocked": "Sincronización del fork omitida",
+          "blockedFallback": "Orca no pudo avanzar este fork de forma segura con fast-forward.",
+          "failed": "Falló la sincronización del fork",
+          "title": "Mantener el fork actualizado",
+          "description": "Avanza este fork de forma segura desde upstream con fast-forward.",
+          "longDescription": "Cuando este fork está detrás de upstream, Orca puede avanzar su rama predeterminada de forma segura con fast-forward. Orca omite la actualización si la rama tiene commits locales o conflictos.",
+          "forkOf": "Fork de {{owner}}/{{repo}}",
+          "syncing": "Sincronizando",
+          "syncNow": "Sincronizar ahora",
+          "modeLabel": "Modo de sincronización del fork",
+          "ask": "Preguntar",
+          "safeAuto": "Seguro automático",
+          "off": "Desactivado"
         }
       },
       "right": {
@@ -7968,7 +8108,8 @@
           "FileExplorer": {
             "79b1537dd3": "Seleccione un espacio de trabajo para buscar archivos",
             "4da4d89845": "Volver al explorador",
-            "6ed5ce817b": "Buscar"
+            "6ed5ce817b": "Buscar",
+            "2f4483d6c4": "No hay archivos que coincidan con este filtro"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "Nueva carpeta",
@@ -8005,7 +8146,8 @@
             "31b4c3195d": "Más acciones del explorador",
             "d95e30fe28": "Actualizar explorador",
             "6026b16950": "Contraer todo",
-            "693cbeadd0": "Buscar"
+            "693cbeadd0": "Buscar",
+            "c1f3f3ec70": "Buscar en el contenido de los archivos"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "No hay archivos en este espacio de trabajo",
@@ -8022,7 +8164,8 @@
             "9a8b85882d": "cargando",
             "62e685d5ec": "idle",
             "111e1d0db4": "error",
-            "e5e81e59a6": "Cambiar el tamaño de las commits"
+            "e5e81e59a6": "Cambiar el tamaño de las commits",
+            "6d1e0a7c3b": "No se pudieron cargar los archivos del commit"
           },
           "HostedReviewActions": {
             "4d5fb5a284": "Cerca",
@@ -8130,6 +8273,10 @@
             "4567e6e0b6": "Coincidir con toda la palabra",
             "464ae3974f": "Caso de partido",
             "693cbeadd0": "Buscar"
+          },
+          "SearchQueryRow": {
+            "queryLabel": "Buscar archivos",
+            "clearLabel": "Borrar búsqueda"
           },
           "SearchResultItems": {
             "cc06595a3b": "Copiar ruta de línea",
@@ -8295,7 +8442,45 @@
             "e2b7a1c0d9f4": "No se pudo crear {{value0}}",
             "hugeRepoIgnorePrompt": "Este repositorio tiene demasiados cambios activos. ¿Agregar \"{{value0}}\" a .gitignore?",
             "hugeRepoIgnoreAction": "Agregar a .gitignore",
-            "tooManyChanges": "Se detectaron demasiados cambios. Solo se muestran los primeros {{value0}}."
+            "tooManyChanges": "Se detectaron demasiados cambios. Solo se muestran los primeros {{value0}}.",
+            "bf5082de46": "{{value0}} copiado",
+            "c06193ef57": "No se pudo copiar {{value0}}",
+            "d172a4f068": "Hash del commit",
+            "e283b50179": "Mensaje del commit",
+            "f394c6128a": "No hay ningún agente disponible para explicar este commit",
+            "04a5d7239b": "Este repositorio no tiene un remoto web compatible",
+            "15b6e834ac": "No se pudo abrir el commit en el navegador",
+            "d37e68f61d": "Preparando la rama para revisión…",
+            "8d8f5c6c94": "Generando mensaje de commit…",
+            "fda060d6ce": "Revisa el mensaje de commit y vuelve a intentar Crear PR.",
+            "b75cb1fd0c": "Confirmando cambios…",
+            "995c5e67ec": "La configuración de revisión necesita atención.",
+            "d7492cafce": "No se pudo actualizar Source Control. Vuelve a intentar Crear PR.",
+            "473f18758e": "Configuración de IA de Source Control",
+            "createPrIntentConfigureAi": "Agrega un mensaje de commit o configura la IA de Source Control.",
+            "createPrIntentGenerateFailed": "No se pudo generar un mensaje de commit. Agrega uno y vuelve a intentarlo.",
+            "createPrIntentCommitFailed": "No se pudieron confirmar los cambios. Corrige el problema y vuelve a intentar Crear PR.",
+            "createPrIntentNeedsSync": "Sincroniza esta rama antes de crear una revisión.",
+            "createPrIntentBranchNotReady": "La rama aún no está lista para crear una revisión.",
+            "createPrIntentPublishing": "Publicando rama…",
+            "createPrIntentForcePushing": "Haciendo force push con lease…",
+            "createPrIntentPushing": "Subiendo commits…",
+            "createPrIntentRemoteFailed": "No se pudo actualizar la rama remota. Vuelve a intentar Crear PR.",
+            "createPrIntentGeneratingDetails": "Generando detalles de revisión…",
+            "createPrIntentBranchChangedDuringDetails": "La rama cambió mientras se generaban los detalles de la revisión. Vuelve a intentar Crear PR.",
+            "createPrIntentCreatingReview": "Creando revisión…",
+            "a91f8e2b01": "Ver como lista",
+            "b82e9f3c12": "Ver como árbol",
+            "f71c4a8d90": "Más acciones de control de fuente",
+            "c8e4a1f902": "Filtro: {{value0}}",
+            "b3c8f1a902": "Filtrar archivos por nombre",
+            "d4f8c2a901": "Limpiar y cerrar filtro",
+            "e8a1c4b203": "vs",
+            "f9b2441bb6": "1 commit adelante de {{value0}}",
+            "b715ef615b": "{{value0}} commits adelante de {{value1}}",
+            "c1a8f3e204": "1 commit detrás de {{value0}}",
+            "d2b9g4f315": "{{value0}} commits detrás de {{value1}}",
+            "e9c2a5d416": "A la par con {{value0}}"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "No se pudo iniciar el agente seleccionado.",
@@ -8427,7 +8612,8 @@
                 "d91f2a6c39": "Enviar {{value0}} comentarios en cola",
                 "a6de3e5a20": "Borrar comentarios en cola",
                 "49ea0937e4": "Agregar comentario a la lista de resolución",
-                "9fecebb29d": "Agregar"
+                "9fecebb29d": "Agregar",
+                "b8c4e2a1f7": "View full logs"
               },
               "empty": {
                 "state": {
@@ -8489,7 +8675,9 @@
             "6306b48afd": "control de fuente",
             "ef182dcb12": "buscar",
             "fc3095d2ed": "explorador",
-            "aiVaultSessionHistory": "Agents"
+            "aiVaultSessionHistory": "Agents",
+            "folderWorkspaces": "Árboles de trabajo adjuntos",
+            "parentPrChecks": "Comprobaciones de PR"
           },
           "right": {
             "panel": {
@@ -8579,7 +8767,12 @@
                   "484f45c439": "{{value0}} en progreso…",
                   "74fc171e99": "Empuje forzado en progreso...",
                   "16aee3a5c1": "Compromiso en progreso...",
-                  "e61b0d7a3c": "Check out a branch before publishing commits."
+                  "e61b0d7a3c": "Cambia a una rama antes de publicar commits.",
+                  "1d47e850cf": "Envía actualizaciones a la rama de revisión vinculada",
+                  "c39d0c75c3": "El destino de la rama de revisión vinculada no está disponible.",
+                  "8c6d15a07d": "Crear PR",
+                  "d37e68f61d": "Preparando la rama para revisión…",
+                  "c72e5e65d1": "Prepara esta rama y crea un {{value0}}"
                 }
               }
             }
@@ -8599,7 +8792,9 @@
             "74727df633": "'{{value0}}' eliminado",
             "d979a4fbb5": "¿Eliminar permanentemente '{{value0}}'?",
             "a76c74f105": "destructivo",
-            "92276aceb7": "Borrar"
+            "92276aceb7": "Borrar",
+            "7fb9435c86": "This permanently deletes the directory and its contents on the remote host. This cannot be undone.",
+            "23e98f192f": "This permanently deletes the file on the remote host. This cannot be undone."
           },
           "useFileExplorerHandlers": {
             "32cd9fd991": "No se puede abrir el destino del enlace simbólico"
@@ -8628,6 +8823,7 @@
           "AiVaultPanel": {
             "resumeCommandCopied": "Resume command copied",
             "valueCopied": "{{value0}} copied",
+            "valueCopyFailed": "No se pudo copiar {{value0}}",
             "openWorkspaceBeforeResuming": "Open a workspace before resuming a session.",
             "localWorkspacesOnly": "Resume from history is only available in local workspaces.",
             "agentSessionQueued": "{{value0}} session queued",
@@ -8641,8 +8837,10 @@
             "transcriptsSkipped": "{{count}} transcript skipped",
             "noAgentSessionsFound": "No agent sessions found",
             "noSessionsMatchFilters": "No sessions match the current filters",
-            "sessionId": "Session ID",
-            "logPath": "Log path"
+            "sessionId": "ID de sesión",
+            "logPath": "Ruta del registro",
+            "agents": "Agentes",
+            "sessionsShownCompact": "{{value0}} mostradas"
           },
           "AiVaultPanelControls": {
             "scanningSessions": "Scanning sessions",
@@ -8705,7 +8903,8 @@
             "hoursAgo": "{{value0}}h ago",
             "daysAgo": "{{value0}}d ago",
             "monthsAgo": "{{value0}}mo ago",
-            "yearsAgo": "{{value0}}y ago"
+            "yearsAgo": "{{value0}}y ago",
+            "sessionId": "ID de sesión"
           },
           "AiVaultSessionRow": {
             "resumeAgentSession": "Resume {{value0}} session",
@@ -8717,7 +8916,37 @@
             "copySessionId": "Copy Session ID",
             "copyLogPath": "Copy Log Path",
             "messageCount": "{{value0}} msgs",
-            "tokenCount": "{{value0}} tok"
+            "tokenCount": "{{value0}} tok",
+            "toggleSessionDetails": "Detalles de sesión de {{value0}}",
+            "hideDetails": "Ocultar detalles",
+            "showDetails": "Mostrar detalles",
+            "moreSessionActions": "Más acciones de sesión",
+            "moreActions": "Más acciones"
+          },
+          "FileExplorerNameFilter": {
+            "26fb73c6e3": "Buscar archivos",
+            "4d5a6b2a49": "Borrar filtro de archivos",
+            "7a9fb1e6aa": "Contenido"
+          },
+          "FileExplorerViewSwitch": {
+            "c4e9a2b713": "Nombres",
+            "b3c8f1a902": "Filtrar archivos por nombre",
+            "f8a2c4d1e0": "Modo de búsqueda del explorador"
+          },
+          "GitHistoryCommitFiles": {
+            "a1b2c3d4e5": "Cargando archivos…",
+            "b2c3d4e5f6": "No hay cambios de archivos en este commit",
+            "c3d4e5f6a7": "Abrir todos los cambios juntos"
+          },
+          "GitHistoryRow": {
+            "2f9c41ab07": "Mostrar archivos del commit {{value0}}: {{value1}}",
+            "4a8d9e0c1f": "Ocultar archivos del commit {{value0}}: {{value1}}"
+          },
+          "GitHistoryCommitContextMenu": {
+            "7b1c4e9a02": "Abrir commit en el navegador",
+            "8c2d5fab13": "Copiar hash del commit",
+            "9d3e60bc24": "Copiar mensaje del commit",
+            "ae4f71cd35": "Explicar los cambios"
           }
         }
       },
@@ -8787,7 +9016,10 @@
           "69af7e9c1c": "aún no está en tu RUTA. Orca lo configurará como predeterminado y podrás instalarlo en cualquier momento.",
           "1eee1c7bd8": "No se detectaron agents en su RUTA. Elija uno para instalarlo más tarde o continúe con un terminal en blanco.",
           "hideAgents": "Ocultar agents",
-          "showMoreAgents": "Mostrar {{value0}} más agents→"
+          "showMoreAgents": "Mostrar {{value0}} más agents→",
+          "yoloPermissionsLabel": "Yolo / Dangerously skip permissions",
+          "yoloPermissionsInfo": "Agent permission info",
+          "yoloPermissionsTooltip": "Skip permission checks for agents for less interruptions"
         },
         "FeatureSetupChecklist": {
           "77f74946f5": "Los Agents pueden enviarse mensajes entre sí, realizar tareas y coordinar traspasos.",
@@ -8862,7 +9094,9 @@
           "a5e5da02f7": "integraciones",
           "35bbaf5ae0": "notificaciones",
           "984338477a": "tema",
-          "c47e1bd149": "agent"
+          "c47e1bd149": "agente",
+          "windowsTerminalTitle": "Configura los valores predeterminados de la terminal de Windows",
+          "windowsTerminalSubtitle": "Elige la Shell predeterminada para los paneles nuevos y cómo se comporta el clic derecho en la terminal."
         },
         "OnboardingFooter": {
           "ba58547306": "Atrás",
@@ -8941,6 +9175,32 @@
         },
         "AgentFeatureSetupStep": {
           "97dcdc010f": "Instalar CLI y habilidades"
+        },
+        "WindowsTerminalStep": {
+          "powerShell": "PowerShell",
+          "powerShellPwsh": "Usa PowerShell 7+ cuando está disponible, con Windows PowerShell como alternativa.",
+          "powerShellInbox": "Usa el Windows PowerShell disponible en todas las instalaciones compatibles de Windows.",
+          "commandPrompt": "Símbolo del sistema",
+          "commandPromptDescription": "Abre nuevos paneles de terminal con el comportamiento clásico de cmd.exe.",
+          "gitBash": "Git Bash",
+          "gitBashDescription": "Usa bash.exe de Git for Windows para flujos de trabajo de shell al estilo Unix.",
+          "gitBashUnavailable": "Seleccionado, pero Git Bash no se detectó en esta máquina.",
+          "wsl": "WSL",
+          "wslDescription": "Inicia nuevos paneles de terminal dentro de tu distribución predeterminada de Windows Subsystem for Linux.",
+          "wslUnavailable": "Seleccionado, pero WSL no se detectó en esta máquina.",
+          "rightClickPaste": "Pegar con clic derecho",
+          "rightClickPasteDescription": "El clic derecho pega el contenido del portapapeles. Ctrl+clic derecho abre el menú contextual.",
+          "rightClickMenu": "Abrir menú contextual",
+          "rightClickMenuDescription": "El clic derecho abre el menú de la terminal. Pega desde el menú o con el teclado.",
+          "loading": "Cargando ajustes de la terminal...",
+          "defaultShell": "Shell predeterminada",
+          "defaultShellDescription": "Elige la shell que Orca abre para nuevos paneles de la terminal de Windows.",
+          "wslDistribution": "Distribución de WSL",
+          "wslDistributionDescription": "Usa la distribución predeterminada de Windows o elige una distro instalada específica.",
+          "loadingDistros": "Cargando distribuciones",
+          "windowsDefault": "Predeterminada de Windows",
+          "rightClickBehavior": "Comportamiento del clic derecho",
+          "rightClickBehaviorDescription": "Elige el comportamiento del ratón en la terminal que coincida con tu memoria muscular de Windows."
         }
       },
       "new": {
@@ -8975,7 +9235,22 @@
             "fda67f0b61": "proyecto actual",
             "3e8bb1176a": "Conecte Linear en Configuración para buscar problemas.",
             "69ce292138": "lineal",
-            "9c004911c3": "gitlab"
+            "9c004911c3": "gitlab",
+            "switchTaskSourceTitle": "¿Cambiar el origen de tareas?",
+            "differentTaskSource": ", que es diferente del origen de tareas seleccionado.",
+            "currentTaskSource": "origen de tareas actual",
+            "placeholderNameOrLinearUrl": "Escribe un nombre o una URL de Linear",
+            "placeholderWorkspaceName": "Escribe un nombre de espacio de trabajo",
+            "placeholderSmartWithBranchGitLabLinear": "Escribe un nombre, #1234, rama, GitHub/GitLab o URL de Linear",
+            "placeholderSmartGitLabLinear": "Escribe un nombre, #1234, GitHub/GitLab o URL de Linear",
+            "placeholderSmartWithBranchGitLab": "Escribe un nombre, #1234, rama, GitHub o URL de GitLab",
+            "placeholderSmartGitLab": "Escribe un nombre, #1234, GitHub o URL de GitLab",
+            "unavailable": "No disponible",
+            "searchGitHub": "Buscar PR e incidencias de GitHub",
+            "searchGitLab": "Buscar MR e incidencias de GitLab",
+            "searchBranches": "Buscar ramas",
+            "searchLinear": "Buscar incidencias de Linear",
+            "workspaceName": "Nombre del espacio de trabajo"
           },
           "ProjectHostSetupCombobox": {
             "empty": "No hosts are ready for this project.",
@@ -9608,6 +9883,17 @@
                 "close_step": "Close"
               }
             }
+          },
+          "FullDiskAccessSetupPrompt": {
+            "bbb3f1e404": "Comprobando",
+            "48d87edcd2": "Concedido",
+            "6db9a69f4e": "Recomendado",
+            "fa809e8ada": "Privacidad y seguridad de macOS abiertas",
+            "bfa3402305": "No se pudo solicitar permiso",
+            "c566bca278": "Acceso completo al disco",
+            "0d6efe9cf4": "Recomendado en macOS cuando los proyectos o worktrees están en carpetas protegidas.",
+            "dac08ec03e": "Abriendo...",
+            "6e3d62b816": "Abrir Acceso completo al disco"
           }
         },
         "tips": {
@@ -9709,6 +9995,70 @@
                   "f1c0179002": "La transmisión no produce fotogramas."
                 }
               }
+            },
+            "mobile": {
+              "emulator": {
+                "agent": {
+                  "setup": {
+                    "state": {
+                      "fdcca1ec75": "Registrando...",
+                      "69fb2c2289": "Habilitado",
+                      "c6705092ba": "Corregir PATH",
+                      "7c1b6bdb1e": "Habilitar",
+                      "51074ccb05": "Error al cargar el estado del CLI.",
+                      "35dea1ae12": "El control del agent está listo.",
+                      "9dff3a6338": "La skill está instalada. Habilita el CLI de Orca para completar la configuración.",
+                      "15986a1080": "El CLI de Orca está listo. Instala la skill para completar la configuración.",
+                      "4c26913def": "Aún no está configurado. Completa ambos pasos para habilitar el control del agent.",
+                      "c94ff11e91": "No se pudo volver a verificar el estado de la configuración.",
+                      "2b519eed94": "Se registró el CLI de Orca en PATH."
+                    }
+                  }
+                },
+                "tab": {
+                  "intro": {
+                    "actions": {
+                      "68a5dc6604": "No se pudo ocultar el Emulador Móvil."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "MobileEmulatorAgentSetupGuide": {
+            "2fda9ff015": "Configurar control del agent",
+            "0ac0fef514": "El control del agent está listo.",
+            "2bdfff8763": "Control del agent (opcional).",
+            "72736b051f": "Configura el CLI de Orca + skill cuando quieras que los agents controlen este simulador.",
+            "d10ae98046": "Listo",
+            "3756cbeca7": "Ahora no",
+            "6d950431d2": "Ocultar",
+            "ebceac65a4": "Configurar",
+            "3f003507f4": "Abrir configuración completa en Ajustes"
+          },
+          "MobileEmulatorAgentSetupGuideSteps": {
+            "9b49d892e3": "Habilitar CLI de Orca",
+            "3d8dc52c93": "Registra el comando orca para control del emulador en los shells de los agents.",
+            "21f5687c07": "Skill del CLI de Orca",
+            "64fb057667": "Enseña a los agents los comandos del emulador orca para este worktree.",
+            "5c59ea96ca": "Mobile emulator Orca CLI skill setup",
+            "bff5341ac3": "Mobile emulator Orca CLI skill install terminal"
+          },
+          "MobileEmulatorTabIntroCallout": {
+            "1924982130": "Descartar",
+            "5789936d9a": "Vista previa de simuladores iOS mientras los agents controlan la pantalla.",
+            "8014b4b80b": "Mantener",
+            "6e051a40b7": "Ocultar"
+          },
+          "mobile": {
+            "emulator": {
+              "hidden": {
+                "toast": {
+                  "e8f098a870": "Emulador Móvil oculto",
+                  "c46c979c1d": "Vuelve a habilitar el Emulador Móvil en cualquier momento en",
+                  "600f9a745a": "Ajustes › Emulador Móvil"
+                }
+              }
             }
           }
         }
@@ -9807,7 +10157,9 @@
           "f5cf81cec2": "Cargando diferencias...",
           "72f71f52eb": "La diferenciación de texto no está disponible para este archivo.",
           "7ce8436458": "La diferencia de texto no está disponible para este archivo en la comparación de ramas.",
-          "bdbf02d5df": "binario"
+          "bdbf02d5df": "binario",
+          "b5675b0694": "Guardar",
+          "593f2193f6": "Este borrador superó el límite seguro de visualización, pero aún se puede guardar."
         },
         "DiffSectionHeader": {
           "8915726e93": "Copiar ruta"
@@ -9828,7 +10180,8 @@
           "8a0898ae4c": "La diferenciación de texto no está disponible para este archivo.",
           "3c6e71df22": "La diferencia de texto no está disponible para este archivo en la comparación de ramas.",
           "d07e4b8553": "rama",
-          "d16e037f40": "rico"
+          "d16e037f40": "rico",
+          "6c4f1a8d2e": "Check details are unavailable."
         },
         "EditorPanelHeader": {
           "fb8331694e": "Abrir vista previa al lado",
@@ -9942,7 +10295,8 @@
           "06357eea60": "Tabla de contenido",
           "27d0a9c49a": "Tabla de contenido",
           "65b036a6c8": "Expandir {{value0}}",
-          "97ad46f11f": "Contraer {{value0}}"
+          "97ad46f11f": "Contraer {{value0}}",
+          "8f4d2c1a9b": "Resize table of contents"
         },
         "MarkdownTemplatePicker": {
           "22cd94426f": "sin título.md",
@@ -10174,6 +10528,70 @@
         },
         "useRichMarkdownReviewData": {
           "f9d2acd6b0": "Todas las notas no enviadas"
+        },
+        "LargeDiffFallback": {
+          "a3c74f8a21": "el conteo de líneas supera el límite seguro de visualización",
+          "fd92fbde46": "el conteo de caracteres supera el límite seguro de visualización",
+          "7d424bb761": "Este diff es demasiado grande para mostrarse de forma segura.",
+          "28aa2cc90b": "Líneas originales",
+          "20857938dd": "Líneas modificadas",
+          "e5f0d2182e": "Caracteres",
+          "877c25a02f": "Motivo",
+          "5fca073b72": "Límites",
+          "f1d136a163": "líneas por lado",
+          "23433fcdea": "caracteres combinados",
+          "7944ed9fb8": "No contado"
+        },
+        "DiffViewer": {
+          "b5675b0694": "Guardar",
+          "593f2193f6": "Este borrador superó el límite seguro de visualización, pero aún se puede guardar."
+        },
+        "CheckRunDetailsPanel": {
+          "8f2d0f5a91": "Passed",
+          "4c8e1b2d73": "Failed",
+          "91a4c7e2b0": "Cancelled",
+          "2f6d8a1c45": "Timed out",
+          "7b3e9d4f12": "Skipped",
+          "5a1c8e3d67": "Neutral",
+          "3d9f2b8e14": "Pending",
+          "b7f5e2c91a": "Refresh",
+          "a54ae21c6f": "Status:",
+          "fd46a70f1a": "Started",
+          "00e1c1658a": "Completed",
+          "aa8494ae3c": "check #",
+          "2dd5ddabc4": "workflow #",
+          "1f2b980522": "Loading check details…",
+          "d098e5529a": "Output",
+          "f2fe8a4e8f": "Annotations",
+          "cdbfda4dec": "Annotation",
+          "066fedd446": "Failed jobs",
+          "49731703ea": "Jobs",
+          "ee07b33924": "unknown",
+          "07eccfa397": "No details are available for this check.",
+          "a916648574": "Open details",
+          "834cb3f23d": "Fix with AI",
+          "c8f1a2d4e7": "Choose the agent and edit the full command input before launch.",
+          "b3e7f9a1c2": "Check fix context unavailable",
+          "d5a8c2f1b9": "Start the default AI agent to fix this check",
+          "e2b4d7c8a1": "Choose an agent for this check",
+          "f1c9e3a6d4": "Choose agent to fix check"
+        },
+        "check": {
+          "run": {
+            "details": {
+              "fix": {
+                "with": {
+                  "ai": {
+                    "1a8c4e2b90": "Select a workspace before launching an AI action.",
+                    "4f2d9a8c17": "Select a repository before launching an AI action.",
+                    "7c3e1b5d42": "Open a PR or MR before launching an AI fix.",
+                    "9b2f6d4a81": "This check is not failing.",
+                    "2ef90c9819": "Started an AI agent for this check."
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "diff": {
@@ -10238,7 +10656,11 @@
             "8e24fe4f75": "Informe de fallo enviado.",
             "8b8473c544": "Se copió el informe de fallos.",
             "b175e90213": "No hay ningún informe de fallo disponible.",
-            "765591798d": "Comprobando informes de fallos..."
+            "765591798d": "Comprobando informes de fallos...",
+            "b2e36f53a1": "Failed to send crash report. Diagnostic ticket {{value0}} was uploaded but not linked.",
+            "ead6fc0510": "No automatic crash report was captured. You can still send details and include recent diagnostic logs when available.",
+            "b082f27490": "Attach recent diagnostic logs",
+            "e59f0b9427": "Sends a capped redacted log bundle with the report."
           }
         }
       },
@@ -10659,7 +11081,9 @@
           "d441032f7e": "pausa",
           "5918020edc": "correr",
           "a21f6c33ad": "Automation source refreshed.",
-          "53f06f0ad5": "Retry source"
+          "53f06f0ad5": "Retry source",
+          "c31810054d": "Could not generate a secret.",
+          "42677009ba": "Add a secret for token or HMAC verification, or choose No verification."
         },
         "CreateFromPicker": {
           "f061f49e3f": "Buscar sucursales de repo...",
@@ -10767,6 +11191,27 @@
           "chooseHost": "Choose automation host",
           "adding": "Adding project…",
           "addProject": "Add project"
+        },
+        "AutomationWebhookSection": {
+          "684540740d": "Used to verify the request body signature (X-Hub-Signature-256 / X-Gitea-Signature).",
+          "e501cb7525": "Sent by the provider as a token header (X-Gitlab-Token or X-Webhook-Token).",
+          "fee8c4240e": "Copy secret",
+          "9ebd9e13cd": "Generate a new secret",
+          "0edb757986": "Shared secret",
+          "800e24053b": "Secret",
+          "ef7a29878b": "HMAC SHA-256 (e.g. GitHub, Gitea)",
+          "8691ec4306": "Shared token (e.g. GitLab)",
+          "ae89a70e09": "No verification",
+          "b638783b07": "Verification",
+          "5ef250560e": "Copy webhook URL",
+          "2ece8e0bc1": "Webhook URL",
+          "3e0c1dbf7b": "An incoming POST runs this automation with the request body appended to the prompt.",
+          "c56469bd09": "On",
+          "dad1ed1360": "Off",
+          "3a6a84f68c": "Webhook trigger",
+          "8bf8cbbbbd": "Could not copy to clipboard.",
+          "a3bd440808": "Copied to clipboard.",
+          "f9cc4a7f5e": "With no verification, anyone who learns this URL can trigger the automation. The receiver is bound to a non-local address — set a token or HMAC secret."
         }
       },
       "agent": {
@@ -10842,6 +11287,58 @@
           }
         }
       },
+      "rightSidebar": {
+        "FolderWorkspaceWorktreesPanel": {
+          "unavailable": "Workspaces are only shown for folder workspaces.",
+          "label": "Workspaces",
+          "description": "Shows worktrees attached to this folder workspace.",
+          "countOne": "1 attached worktree",
+          "countMany": "{{value0}} attached worktrees",
+          "emptyTitle": "No attached worktrees yet",
+          "emptyCopy": "Worktrees created from this workspace will show up here."
+        },
+        "FolderWorkspacePrChecksPanel": {
+          "unavailable": "Las comprobaciones de PR solo se muestran en espacios de trabajo de carpeta.",
+          "refresh": "Actualizar comprobaciones de PR",
+          "emptyTitle": "Aún no hay árboles de trabajo adjuntos",
+          "emptyCopy": "Las comprobaciones de PR aparecerán aquí cuando se adjunten árboles de trabajo a este espacio de trabajo de carpeta.",
+          "openChecksTab": "Abrir la pestaña Comprobaciones de {{value0}}",
+          "openReviewExternally": "Abrir {{value0}} externamente",
+          "summary": "{{value0}} adjuntos · {{value1}} con PR/MR · {{value2}} requieren atención · {{value3}} pendientes · {{value4}} correctos · {{value5}} sin PR · {{value6}} desconocidos",
+          "showDetails": "Mostrar detalles de comprobaciones de PR de {{value0}}",
+          "hideDetails": "Ocultar detalles de comprobaciones de PR de {{value0}}"
+        },
+        "parentPrChecks": {
+          "rowSummary": {
+            "failingCount": "{{value0}} fallando",
+            "pendingCount": "{{value0}} pendientes",
+            "checksFailing": "Comprobaciones fallando",
+            "mergeConflicts": "Conflictos de fusión",
+            "checksPending": "Comprobaciones pendientes",
+            "checksPassing": "Comprobaciones correctas",
+            "merged": "Fusionado",
+            "closedWithoutMerge": "Cerrado sin fusionar",
+            "draftReview": "Revisión en borrador",
+            "noCheckSignal": "Sin señal de comprobaciones",
+            "reviewUnavailable": "Estado de revisión no disponible",
+            "noPrLinked": "Sin PR vinculado",
+            "detailsUnavailable": "Detalles de revisión no disponibles",
+            "refreshFailed": "Error al actualizar",
+            "checking": "Comprobando estado de revisión…",
+            "notFetched": "Estado aún no obtenido",
+            "unavailableWorktree": "No disponible para este árbol de trabajo"
+          },
+          "groups": {
+            "needsAttention": "Requiere atención",
+            "pending": "Pendiente",
+            "merged": "Fusionado",
+            "passing": "Correcto",
+            "draftOrNoChecks": "Borrador / sin comprobaciones",
+            "noPr": "Sin PR",
+            "unavailable": "No disponible"
+          }
+        }
+      },
       "link": {
         "routing": {
           "preference": {
@@ -10889,7 +11386,7 @@
               "hostCount": "{{value0}} hosts",
               "searchProjects": "Search projects...",
               "noMatches": "No projects match your search.",
-              "chooseSource": "Choose task source"
+              "chooseSource": "Elige el origen de tareas"
             }
           }
         }
@@ -10910,6 +11407,26 @@
         "sourceUnavailable": "{{value0}} source unavailable: {{value1}}",
         "someSourceHostsUnavailable": "Some {{value0}} source hosts unavailable: {{value1}}",
         "reconnectOrUpdateTitle": "Reconnect or update {{value0}} to load this source."
+      },
+      "dev": {
+        "rules": {
+          "DevRuleDialog": {
+            "edit": "Edit Dev Rule",
+            "add": "Add Dev Rule",
+            "description": "Dev rules are added to each worktree’s AGENTS.md and CLAUDE.md so every agent reads them.",
+            "nameLabel": "Name",
+            "namePlaceholder": "e.g. Immutability, Testing standards",
+            "contentLabel": "Rule",
+            "contentPlaceholder": "Paste your coding principles, conventions, or additive system message…",
+            "scopeLabel": "Scope",
+            "scopeGlobal": "Global",
+            "scopeProject": "Project",
+            "projectMissing": "Project not in list",
+            "projectChoose": "Choose project",
+            "cancel": "Cancel",
+            "save": "Save"
+          }
+        }
       }
     },
     "i18n": {
