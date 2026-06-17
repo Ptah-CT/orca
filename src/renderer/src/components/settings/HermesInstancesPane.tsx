@@ -54,7 +54,10 @@ export function HermesInstancesPane({
         }
         setConnectionLabels(labels)
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // Why: fail loud — a transient listTargets failure must surface in logs
+        // rather than silently showing every bound instance as "(not connected)".
+        console.error('Failed to load SSH targets for Hermes instances pane:', error)
         if (!cancelled) {
           setConnectionLabels({})
         }

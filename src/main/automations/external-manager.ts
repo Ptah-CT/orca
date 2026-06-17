@@ -365,6 +365,10 @@ async function listHermesInstanceManager(
     }
     return listRemoteManager(target, 'hermes', { managerId, label })
   }
+  // Why: instance.home is the operator's own machine-local setting (same trust
+  // boundary as getActiveHermesHome() and the OpenClaw home), not external
+  // input — it is only joined onto for reads on the user's own filesystem, so
+  // there is no traversal privilege boundary to sanitize here.
   const home = instance.home.trim() || getActiveHermesHome()
   // Why: a configured instance always surfaces (hideWhenEmpty:false), unlike the
   // generic local manager which is hidden when nothing is found.

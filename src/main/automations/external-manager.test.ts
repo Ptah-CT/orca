@@ -120,6 +120,33 @@ describe('listExternalAutomationManagers', () => {
     expect(instanceManager?.error).toMatch(/read-only/i)
   })
 
+  it('routes an instance bound to a connected SSH target through its relay', async () => {
+    // Why: covers the happy-path wiring (connectionId → matching target →
+    // listRemoteManager) that the missing-connection test does not exercise.
+    const request = vi.fn().mockResolvedValue({ jobs: [], hermesAvailable: true })
+    vi.mocked(getActiveMultiplexer).mockReturnValue({
+      isDisposed: () => false,
+      request
+    } as unknown as ReturnType<typeof getActiveMultiplexer>)
+
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [{ id: 'devbox', label: 'Dev box', host: 'h', port: 22, username: 'u' }],
+      getSettings: () => ({
+        hermesInstances: [{ id: 'work', name: 'Work bot', home: '', connectionId: 'devbox' }]
+      })
+    } as unknown as Store)
+
+    expect(managers.find((manager) => manager.id === 'hermes:instance:work')).toMatchObject({
+      id: 'hermes:instance:work',
+      provider: 'hermes',
+      label: 'Hermes — Work bot',
+      target: { type: 'ssh', connectionId: 'devbox' },
+      status: 'available',
+      canManage: true
+    })
+    expect(request).toHaveBeenCalledWith('externalAutomations.list', { provider: 'hermes' })
+  })
+
   it('marks an instance bound to a missing SSH connection as unavailable', async () => {
     const managers = await listExternalAutomationManagers({
       getSshTargets: () => [],

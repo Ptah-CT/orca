@@ -71,7 +71,10 @@ export function HermesInstanceDialog({
           setSshTargets(targets as SshTarget[])
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // Why: fail loud — a transient listTargets failure must be visible in
+        // logs, not silently degrade the picker to a local-only list.
+        console.error('Failed to load SSH targets for Hermes instance dialog:', error)
         if (!cancelled) {
           setSshTargets([])
         }
