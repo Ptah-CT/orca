@@ -56,6 +56,7 @@ import {
 import { parseLegacyNumericPaneKey, parsePaneKey } from '../../shared/stable-pane-id'
 import type { LegacyPaneKeyAliasEntry } from '../../shared/types'
 import { normalizeAgentProviderSession } from '../../shared/agent-session-resume'
+import { MATRIX_SEND_PATH, MATRIX_SESSION_INFO_PATH, tryHandleMatrixRoute } from './matrix-route'
 
 export type { AgentHookSource }
 
@@ -1131,14 +1132,21 @@ export class AgentHookServer {
       this.hydrateLastStatusFromDisk()
     }
     this.server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-      if (req.method !== 'POST') {
-        res.writeHead(404)
+      // Why: token auth runs before the method gate so the Matrix MCP bridge's
+      // GET /matrix/session-info is authenticated like every other route.
+      if (req.headers['x-orca-agent-hook-token'] !== this.token) {
+        res.writeHead(403)
         res.end()
         return
       }
 
-      if (req.headers['x-orca-agent-hook-token'] !== this.token) {
-        res.writeHead(403)
+      const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+      const isMatrixRoute = pathname === MATRIX_SEND_PATH || pathname === MATRIX_SESSION_INFO_PATH
+
+      // Why: hook ingest is POST-only; reject other methods early, but let the
+      // Matrix routes (which include a GET) be matched on their own method.
+      if (!isMatrixRoute && req.method !== 'POST') {
+        res.writeHead(404)
         res.end()
         return
       }
@@ -1150,9 +1158,31 @@ export class AgentHookServer {
         req.destroy()
       })
 
+      if (isMatrixRoute) {
+        try {
+          // Only the POST route carries a body; reading on GET resolves empty.
+          const matrixBody = req.method === 'POST' ? await readRequestBody(req) : undefined
+          const handled = await tryHandleMatrixRoute(req, res, pathname, matrixBody)
+          if (!handled) {
+            res.writeHead(404)
+            res.end()
+          }
+        } catch (error) {
+          // Why: Matrix routes must fail loud (not 204) so the agent's MCP tool
+          // surfaces the failure rather than silently dropping the relay.
+          res.writeHead(500, { 'content-type': 'application/json' })
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: error instanceof Error ? error.message : 'Matrix route failed.'
+            })
+          )
+        }
+        return
+      }
+
       try {
         const body = await readRequestBody(req)
-        const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
         const source = resolveHookSource(pathname)
         if (!source) {
           res.writeHead(404)

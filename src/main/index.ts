@@ -33,6 +33,8 @@ import { initOnboardingCohortClassifier } from './telemetry/onboarding-cohort-cl
 import { resolveConsent } from './telemetry/consent'
 import { triggerStartupNotificationRegistration } from './ipc/notifications'
 import { OrcaRuntimeService } from './runtime/orca-runtime'
+import { startMatrixInboundRouter } from './matrix/inbound-router'
+import { forwardAgentStatusToMatrix } from './matrix/system-message-forwarder'
 import { OrcaRuntimeRpcServer } from './runtime/runtime-rpc'
 import { awaitRuntimeFileWatcherUnsubscribes } from './runtime/orca-runtime-files'
 import { clearRuntimeMetadataIfOwned } from './runtime/runtime-metadata'
@@ -1314,9 +1316,18 @@ app.whenReady().then(async () => {
     onPtyStopped: clearProviderPtyState,
     onTerminalAgentStatus: (event) => {
       agentHookServer.ingestTerminalStatus(event)
+      // Opt-in: mirror agent-status transitions into the Matrix room, tagged with
+      // the session handle. The forwarder no-ops unless the user enabled it.
+      if (store) {
+        forwardAgentStatusToMatrix(store.getSettings(), event)
+      }
     }
   })
   runtime = runtimeService
+  // Wire the Matrix adapter's inbound router so room messages addressed to a
+  // session (@<handle>) are delivered into that agent's terminal. The matrix
+  // service only emits while connected, so subscribing once here is safe.
+  startMatrixInboundRouter(runtimeService)
   automations = new AutomationService(store, {
     claudeUsage,
     codexUsage,

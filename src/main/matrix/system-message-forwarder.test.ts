@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentStatusForwardEvent, MatrixForwardSettings } from './system-message-forwarder'
+
+const sendToRoom = vi.fn(async (_body: string, _opts?: unknown) => ({
+  ok: true as const,
+  eventId: '$e'
+}))
+
+vi.mock('./matrix-service', () => ({
+  getMatrixService: () => ({ sendToRoom })
+}))
+vi.mock('./session-handle-registry', () => ({
+  handleForPaneKey: (paneKey: string) => `h-${paneKey}`
+}))
+
+import { forwardAgentStatusToMatrix, resetForwarderStateForTests } from './system-message-forwarder'
+
+function event(
+  state: AgentStatusForwardEvent['payload']['state'],
+  extra: Partial<AgentStatusForwardEvent['payload']> = {},
+  paneKey = 'tab:leaf'
+): AgentStatusForwardEvent {
+  return { paneKey, payload: { state, ...extra } }
+}
+
+const ALL_ON: MatrixForwardSettings = {
+  matrixForwardSystemMessages: true,
+  matrixForwardAgentStatus: true,
+  matrixForwardErrors: true
+}
+
+describe('forwardAgentStatusToMatrix', () => {
+  beforeEach(() => {
+    sendToRoom.mockClear()
+    resetForwarderStateForTests()
+  })
+
+  it('does nothing when the master switch is off', () => {
+    forwardAgentStatusToMatrix({ matrixForwardSystemMessages: false }, event('working'))
+    expect(sendToRoom).not.toHaveBeenCalled()
+  })
+
+  it('forwards a routine status transition with the session-handle prefix', () => {
+    forwardAgentStatusToMatrix(ALL_ON, event('working', { agentType: 'claude' }))
+    expect(sendToRoom).toHaveBeenCalledTimes(1)
+    expect(sendToRoom.mock.calls[0][0]).toContain('[orca h-tab:leaf]')
+    expect(sendToRoom.mock.calls[0][0]).toContain('working')
+  })
+
+  it('dedupes repeated identical states', () => {
+    forwardAgentStatusToMatrix(ALL_ON, event('working'))
+    forwardAgentStatusToMatrix(ALL_ON, event('working'))
+    expect(sendToRoom).toHaveBeenCalledTimes(1)
+  })
+
+  it('forwards again after the state changes', () => {
+    forwardAgentStatusToMatrix(ALL_ON, event('working'))
+    forwardAgentStatusToMatrix(ALL_ON, event('done'))
+    expect(sendToRoom).toHaveBeenCalledTimes(2)
+  })
+
+  it('routes attention states (blocked) through the errors flag, not the status flag', () => {
+    forwardAgentStatusToMatrix(
+      {
+        matrixForwardSystemMessages: true,
+        matrixForwardAgentStatus: true,
+        matrixForwardErrors: false
+      },
+      event('blocked')
+    )
+    expect(sendToRoom).not.toHaveBeenCalled()
+
+    forwardAgentStatusToMatrix(
+      {
+        matrixForwardSystemMessages: true,
+        matrixForwardAgentStatus: false,
+        matrixForwardErrors: true
+      },
+      event('blocked')
+    )
+    expect(sendToRoom).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats an interrupted done as an attention signal', () => {
+    forwardAgentStatusToMatrix(
+      {
+        matrixForwardSystemMessages: true,
+        matrixForwardAgentStatus: false,
+        matrixForwardErrors: true
+      },
+      event('done', { interrupted: true })
+    )
+    expect(sendToRoom).toHaveBeenCalledTimes(1)
+    expect(sendToRoom.mock.calls[0][0]).toContain('interrupted')
+  })
+
+  it('does not forward routine status when only the errors flag is on', () => {
+    forwardAgentStatusToMatrix(
+      {
+        matrixForwardSystemMessages: true,
+        matrixForwardAgentStatus: false,
+        matrixForwardErrors: true
+      },
+      event('working')
+    )
+    expect(sendToRoom).not.toHaveBeenCalled()
+  })
+})
