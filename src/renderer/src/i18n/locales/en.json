@@ -596,7 +596,9 @@
         "4121f7a0a2": "Manage AI agents, set a default, and customize commands.",
         "b49abbd2f7": "Agents",
         "devRulesTitle": "Dev Rules",
-        "devRulesDescription": "Coding principles and additive system messages for agents, scoped globally or per project."
+        "devRulesDescription": "Coding principles and additive system messages for agents, scoped globally or per project.",
+        "hermesInstancesTitle": "Hermes Instances",
+        "hermesInstancesDescription": "Define Hermes instances by name and home path, and pick the active one Orca operates against."
       }
     },
     "components": {
@@ -5710,7 +5712,9 @@
           "2309068a6f": "destructive",
           "65358016ea": "Discard",
           "devRulesTitle": "Dev Rules",
-          "devRulesDescription": "Coding principles and additive system messages written into each worktree’s AGENTS.md and CLAUDE.md."
+          "devRulesDescription": "Coding principles and additive system messages written into each worktree’s AGENTS.md and CLAUDE.md.",
+          "hermesInstancesTitle": "Hermes Instances",
+          "hermesInstancesDescription": "Define Hermes instances by name and home path, and pick the active one Orca’s status hook, session scanner, and automations operate against."
         },
         "SettingsFormControls": {
           "42a4d15a30": "No matching fonts.",
@@ -8008,6 +8012,31 @@
           "ask": "Ask",
           "safeAuto": "Safe Auto",
           "off": "Off"
+        },
+        "HermesInstancesList": {
+          "untitled": "Untitled instance",
+          "defaultHome": "Default (~/.hermes)",
+          "activateAria": "Make {{value0}} the active Hermes instance",
+          "activeBadge": "Active",
+          "editAria": "Edit {{value0}}",
+          "removeAria": "Remove {{value0}}",
+          "empty": "No Hermes instances yet. Orca uses the default home (~/.hermes or $HERMES_HOME)."
+        },
+        "HermesInstancesPane": {
+          "deleteTitle": "Delete “{{value0}}”?",
+          "deleteDescription": "This Hermes instance will be removed from your saved list. If it was active, Orca falls back to the default home.",
+          "deleteConfirm": "Delete",
+          "title": "Hermes Instances",
+          "description": "Each instance points Orca at a Hermes home directory. The active instance drives the status hook, session scanner, and automations. No active instance keeps the default (~/.hermes or $HERMES_HOME).",
+          "addInstance": "Add Instance"
+        },
+        "hermes": {
+          "instances": {
+            "search": {
+              "title": "Hermes Instances",
+              "description": "Define Hermes instances by name and home path, and pick the active one Orca operates against."
+            }
+          }
         }
       },
       "right": {
@@ -11409,6 +11438,21 @@
             "scopeProject": "Project",
             "projectMissing": "Project not in list",
             "projectChoose": "Choose project",
+            "cancel": "Cancel",
+            "save": "Save"
+          }
+        }
+      },
+      "hermes": {
+        "instances": {
+          "HermesInstanceDialog": {
+            "edit": "Edit Hermes Instance",
+            "add": "Add Hermes Instance",
+            "description": "An instance points Orca at a Hermes home directory (config.yaml, plugins, sessions, cron). Leave the home empty to use the default (~/.hermes or $HERMES_HOME).",
+            "nameLabel": "Name",
+            "namePlaceholder": "e.g. Personal, Work bot, Staging",
+            "homeLabel": "Home path",
+            "homePlaceholder": "~/.hermes (leave empty for the default)",
             "cancel": "Cancel",
             "save": "Save"
           }

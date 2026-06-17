@@ -7,6 +7,7 @@ import type {
 } from '../../shared/ai-vault-types'
 import { sessionSortTime } from './session-scanner-accumulator'
 import { codexHomeForSessionsDir, uniqueCodexSessionsDirs } from './session-scanner-codex-paths'
+import { getActiveHermesHome } from '../hermes/active-home'
 import { discoverFiles, discoverOpenClawFiles } from './session-scanner-discovery'
 import { parseGrokSessionFile } from './session-scanner-grok-parser'
 import {
@@ -58,7 +59,6 @@ const GROK_SESSIONS_DIR = join(
   process.env.GROK_HOME?.trim() || join(homedir(), '.grok'),
   'sessions'
 )
-const HERMES_SESSIONS_DIR = join(homedir(), '.hermes', 'sessions')
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
 const OPENCLAW_STATE_DIR = process.env.OPENCLAW_STATE_DIR?.trim() || join(homedir(), '.openclaw')
 const PI_SESSIONS_DIR = normalizePiSessionsDir(
@@ -133,7 +133,7 @@ export async function scanAiVaultSessions(
       filePredicate: (path) => basename(path) === 'summary.json'
     }),
     discoverFiles({
-      rootDir: options.hermesSessionsDir ?? HERMES_SESSIONS_DIR,
+      rootDir: options.hermesSessionsDir ?? join(getActiveHermesHome(), 'sessions'),
       limit: limitPerAgent,
       agent: 'hermes',
       issues,

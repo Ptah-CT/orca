@@ -18,15 +18,18 @@ import type {
 import type { SshTarget } from '../../shared/ssh-types'
 import type { Store } from '../persistence'
 import { getActiveMultiplexer } from '../ipc/ssh'
+import { getActiveHermesHome } from '../hermes/active-home'
 import { mapHermesJobs, mapOpenClawJobs } from './external-job-mappers'
 import {
   clearHermesCronOutputRunCountCache,
   readHermesCronOutputRunsPage
 } from './hermes-cron-output'
 
-const HERMES_HOME = process.env.HERMES_HOME?.trim() || join(homedir(), '.hermes')
-const HERMES_CRON_DIR = join(HERMES_HOME, 'cron')
-const HERMES_JOBS_FILE = join(HERMES_CRON_DIR, 'jobs.json')
+// Why: resolve at call time so the active Hermes instance (settings) retargets
+// job discovery without re-importing this module.
+function getHermesJobsFile(): string {
+  return join(getActiveHermesHome(), 'cron', 'jobs.json')
+}
 const OPENCLAW_JOBS_FILE = join(homedir(), '.openclaw', 'cron', 'jobs.json')
 const EXTERNAL_JOB_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
 const LOCAL_COMMAND_LOOKUP_TIMEOUT_MS = 5_000
@@ -126,10 +129,11 @@ function runLocalAutomationCommand(command: string, args: string[]): Promise<voi
 }
 
 async function readLocalHermesJobs(): Promise<unknown[]> {
-  if (!existsSync(HERMES_JOBS_FILE)) {
+  const hermesJobsFile = getHermesJobsFile()
+  if (!existsSync(hermesJobsFile)) {
     return []
   }
-  const content = await readFile(HERMES_JOBS_FILE, 'utf-8')
+  const content = await readFile(hermesJobsFile, 'utf-8')
   const parsed = JSON.parse(content) as unknown
   const jobs = Array.isArray(parsed)
     ? parsed
