@@ -56,6 +56,19 @@ describe('normalizeHermesInstances', () => {
     ])
   })
 
+  it('carries a trimmed cliPath and omits it when empty (issue #12)', () => {
+    const result = normalizeHermesInstances([
+      { id: 'a', name: 'Wrapped', home: '', cliPath: '  /opt/hermes/bin/hermes  ' },
+      { id: 'b', name: 'Default', home: '/x', cliPath: '   ' },
+      { id: 'c', name: 'Plain', home: '/y' }
+    ])
+    expect(result).toEqual([
+      { id: 'a', name: 'Wrapped', home: '', cliPath: '/opt/hermes/bin/hermes' },
+      { id: 'b', name: 'Default', home: '/x' },
+      { id: 'c', name: 'Plain', home: '/y' }
+    ])
+  })
+
   it('de-duplicates colliding ids', () => {
     const result = normalizeHermesInstances([
       { id: 'dup', name: 'A', home: '/a' },

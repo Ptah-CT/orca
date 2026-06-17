@@ -42,15 +42,15 @@ export function registerAutomationHandlers(store: Store, service: AutomationServ
     }
   )
   ipcMain.handle('automations:createExternal', (_event, input: ExternalAutomationCreateInput) => {
-    return createExternalAutomation(input)
+    return createExternalAutomation(input, store)
   })
   ipcMain.handle('automations:updateExternal', (_event, input: ExternalAutomationUpdateInput) => {
-    return updateExternalAutomation(input)
+    return updateExternalAutomation(input, store)
   })
   ipcMain.handle(
     'automations:runExternalAction',
     (_event, input: ExternalAutomationActionInput) => {
-      return runExternalAutomationAction(input)
+      return runExternalAutomationAction(input, store)
     }
   )
   ipcMain.handle(

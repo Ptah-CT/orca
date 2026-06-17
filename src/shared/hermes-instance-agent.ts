@@ -1,4 +1,5 @@
-import type { HermesInstance } from './types'
+import { TUI_AGENT_CONFIG } from './tui-agent-config'
+import type { HermesInstance, TuiAgent } from './types'
 
 // Issue #9: configured Hermes instances surface as dedicated, launchable agents
 // without widening the closed `TuiAgent` union (which is a strict key across
@@ -111,4 +112,52 @@ export function buildHermesInstanceLaunchEnv(
 ): Record<string, string> {
   const home = instance.home.trim()
   return home ? { HERMES_HOME: home } : {}
+}
+
+/** Resolve the Hermes CLI command for an instance (issue #12): the configured
+ *  `cliPath` wrapper, trimmed, or null when the instance uses the bare `hermes`
+ *  on PATH. */
+export function resolveHermesInstanceCommand(
+  instance: Pick<HermesInstance, 'cliPath'> | null | undefined
+): string | null {
+  const cliPath = instance?.cliPath?.trim()
+  return cliPath ? cliPath : null
+}
+
+/** Build the `agentCmdOverrides['hermes']` value for an instance with a custom
+ *  CLI path (issue #12). Keeps the base agent's launch flags (e.g. `--tui`) so a
+ *  custom wrapper still starts the TUI. Double-quotes the path when it contains
+ *  whitespace — the same raw-string override channel users already type into, so
+ *  no shell-specific escaping beyond a quote that holds in posix/pwsh/cmd. */
+export function buildHermesInstanceCommandOverride(
+  instance: Pick<HermesInstance, 'cliPath'>
+): string | null {
+  const cliPath = resolveHermesInstanceCommand(instance)
+  if (!cliPath) {
+    return null
+  }
+  const baseLaunchCmd = TUI_AGENT_CONFIG[HERMES_INSTANCE_BASE_AGENT].launchCmd
+  const firstSpace = baseLaunchCmd.indexOf(' ')
+  const flags = firstSpace === -1 ? '' : baseLaunchCmd.slice(firstSpace)
+  const quotedPath = /\s/.test(cliPath) ? `"${cliPath}"` : cliPath
+  return `${quotedPath}${flags}`
+}
+
+/** Merge an instance's CLI-path override into a base command-override map so the
+ *  interactive launch resolves the instance wrapper instead of the bare `hermes`
+ *  (issue #12). The per-instance path wins over a generic global `hermes`
+ *  override. Returns the base map unchanged when the instance has no cliPath. */
+export function applyHermesInstanceCommandOverride(
+  cmdOverrides: Partial<Record<TuiAgent, string>> | undefined,
+  instance: Pick<HermesInstance, 'cliPath'> | null | undefined
+): Partial<Record<TuiAgent, string>> {
+  const base = cmdOverrides ?? {}
+  if (!instance) {
+    return base
+  }
+  const override = buildHermesInstanceCommandOverride(instance)
+  if (!override) {
+    return base
+  }
+  return { ...base, [HERMES_INSTANCE_BASE_AGENT]: override }
 }

@@ -46,6 +46,11 @@ vi.mock('../ipc/ssh', () => ({
   getActiveMultiplexer: vi.fn()
 }))
 
+function storeWithInstances(instances: unknown[] = []): Store {
+  return { getSettings: () => ({ hermesInstances: instances }) } as unknown as Store
+}
+const STORE = storeWithInstances()
+
 beforeEach(() => {
   execFileMock.mockReset()
   execFileMock.mockImplementation(resolveExecFileMock)
@@ -145,6 +150,36 @@ describe('listExternalAutomationManagers', () => {
       canManage: true
     })
     expect(request).toHaveBeenCalledWith('externalAutomations.list', { provider: 'hermes' })
+  })
+
+  it('forwards a per-instance CLI path to the remote relay (issue #12)', async () => {
+    // Why: the relay runs `hermes` bare off the remote PATH; an instance wrapper
+    // that is not on PATH must be passed through so it can be found.
+    const request = vi.fn().mockResolvedValue({ jobs: [], hermesAvailable: true })
+    vi.mocked(getActiveMultiplexer).mockReturnValue({
+      isDisposed: () => false,
+      request
+    } as unknown as ReturnType<typeof getActiveMultiplexer>)
+
+    await listExternalAutomationManagers({
+      getSshTargets: () => [{ id: 'devbox', label: 'Dev box', host: 'h', port: 22, username: 'u' }],
+      getSettings: () => ({
+        hermesInstances: [
+          {
+            id: 'work',
+            name: 'Work bot',
+            home: '',
+            cliPath: '/opt/hermes/bin/hermes',
+            connectionId: 'devbox'
+          }
+        ]
+      })
+    } as unknown as Store)
+
+    expect(request).toHaveBeenCalledWith('externalAutomations.list', {
+      provider: 'hermes',
+      command: '/opt/hermes/bin/hermes'
+    })
   })
 
   it('marks an instance bound to a missing SSH connection as unavailable', async () => {
@@ -287,15 +322,18 @@ describe('mapHermesJobs', () => {
 
 describe('createExternalAutomation', () => {
   it('creates local Hermes cron jobs through the CLI', async () => {
-    await createExternalAutomation({
-      managerId: 'hermes:local',
-      provider: 'hermes',
-      target: { type: 'local' },
-      name: 'Nightly audit',
-      prompt: 'Audit the repo',
-      schedule: '0 9 * * 1-5',
-      workdir: '/repo'
-    })
+    await createExternalAutomation(
+      {
+        managerId: 'hermes:local',
+        provider: 'hermes',
+        target: { type: 'local' },
+        name: 'Nightly audit',
+        prompt: 'Audit the repo',
+        schedule: '0 9 * * 1-5',
+        workdir: '/repo'
+      },
+      STORE
+    )
 
     expect(execFileMock).toHaveBeenCalledWith(
       'hermes',
@@ -316,20 +354,45 @@ describe('createExternalAutomation', () => {
     )
   })
 
+  it('runs a per-instance local wrapper instead of bare hermes (issue #12)', async () => {
+    await createExternalAutomation(
+      {
+        managerId: 'hermes:instance:personal',
+        provider: 'hermes',
+        target: { type: 'local' },
+        name: 'Nightly audit',
+        prompt: 'Audit the repo',
+        schedule: '0 9 * * 1-5',
+        workdir: null
+      },
+      storeWithInstances([{ id: 'personal', name: 'Personal', home: '', cliPath: '/opt/hermes' }])
+    )
+
+    expect(execFileMock).toHaveBeenCalledWith(
+      '/opt/hermes',
+      expect.arrayContaining(['cron', 'create']),
+      { encoding: 'utf-8', timeout: 30_000 },
+      expect.any(Function)
+    )
+  })
+
   it('settles when local Hermes cron creation hangs', async () => {
     vi.useFakeTimers()
     const killMock = vi.fn()
     execFileMock.mockImplementation(() => ({ kill: killMock }))
 
-    const promise = createExternalAutomation({
-      managerId: 'hermes:local',
-      provider: 'hermes',
-      target: { type: 'local' },
-      name: 'Nightly audit',
-      prompt: 'Audit the repo',
-      schedule: '0 9 * * 1-5',
-      workdir: null
-    })
+    const promise = createExternalAutomation(
+      {
+        managerId: 'hermes:local',
+        provider: 'hermes',
+        target: { type: 'local' },
+        name: 'Nightly audit',
+        prompt: 'Audit the repo',
+        schedule: '0 9 * * 1-5',
+        workdir: null
+      },
+      STORE
+    )
     let settled = false
     void promise
       .catch(() => undefined)
@@ -346,16 +409,19 @@ describe('createExternalAutomation', () => {
   })
 
   it('updates local Hermes cron jobs through the CLI', async () => {
-    await updateExternalAutomation({
-      managerId: 'hermes:local',
-      provider: 'hermes',
-      target: { type: 'local' },
-      jobId: 'job-1',
-      name: 'Nightly audit',
-      prompt: 'Audit the repo',
-      schedule: '0 10 * * 1-5',
-      workdir: '/repo'
-    })
+    await updateExternalAutomation(
+      {
+        managerId: 'hermes:local',
+        provider: 'hermes',
+        target: { type: 'local' },
+        jobId: 'job-1',
+        name: 'Nightly audit',
+        prompt: 'Audit the repo',
+        schedule: '0 10 * * 1-5',
+        workdir: '/repo'
+      },
+      STORE
+    )
 
     expect(execFileMock).toHaveBeenCalledWith(
       'hermes',
@@ -380,13 +446,16 @@ describe('createExternalAutomation', () => {
 
 describe('runExternalAutomationAction', () => {
   it('runs local Hermes lifecycle actions through the CLI', async () => {
-    await runExternalAutomationAction({
-      managerId: 'hermes:local',
-      provider: 'hermes',
-      target: { type: 'local' },
-      jobId: 'job-1',
-      action: 'run'
-    })
+    await runExternalAutomationAction(
+      {
+        managerId: 'hermes:local',
+        provider: 'hermes',
+        target: { type: 'local' },
+        jobId: 'job-1',
+        action: 'run'
+      },
+      STORE
+    )
 
     expect(execFileMock).toHaveBeenCalledWith(
       'hermes',
@@ -398,26 +467,32 @@ describe('runExternalAutomationAction', () => {
 
   it('rejects job IDs that could be parsed as CLI options', async () => {
     await expect(
-      runExternalAutomationAction({
-        managerId: 'hermes:local',
-        provider: 'hermes',
-        target: { type: 'local' },
-        jobId: '-help',
-        action: 'run'
-      })
+      runExternalAutomationAction(
+        {
+          managerId: 'hermes:local',
+          provider: 'hermes',
+          target: { type: 'local' },
+          jobId: '-help',
+          action: 'run'
+        },
+        STORE
+      )
     ).rejects.toThrow('Invalid external automation job ID.')
 
     expect(execFileMock).not.toHaveBeenCalled()
   })
 
   it('maps OpenClaw lifecycle actions through its cron CLI names', async () => {
-    await runExternalAutomationAction({
-      managerId: 'openclaw:local',
-      provider: 'openclaw',
-      target: { type: 'local' },
-      jobId: 'job-1',
-      action: 'pause'
-    })
+    await runExternalAutomationAction(
+      {
+        managerId: 'openclaw:local',
+        provider: 'openclaw',
+        target: { type: 'local' },
+        jobId: 'job-1',
+        action: 'pause'
+      },
+      STORE
+    )
 
     expect(execFileMock).toHaveBeenCalledWith(
       'openclaw',

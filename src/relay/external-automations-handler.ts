@@ -88,6 +88,17 @@ export class ExternalAutomationsHandler {
     this.dispatcher.onRequest('externalAutomations.act', (params) => this.runAction(params))
   }
 
+  /** Resolve the CLI command for a provider request (issue #12): the host may
+   *  pass a per-instance `command` (a wrapper path not on the remote PATH);
+   *  otherwise fall back to the bare provider name. Older hosts omit it. */
+  private resolveProviderCommand(
+    provider: ExternalProvider,
+    params?: Record<string, unknown>
+  ): string {
+    const custom = typeof params?.command === 'string' ? params.command.trim() : ''
+    return custom || provider
+  }
+
   private async isCommandAvailable(command: string): Promise<boolean> {
     const finder = process.platform === 'win32' ? 'where' : 'which'
     try {
@@ -824,7 +835,7 @@ export class ExternalAutomationsHandler {
   }> {
     const provider = params?.provider === 'openclaw' ? 'openclaw' : 'hermes'
     const [commandAvailable, jobsResult] = await Promise.allSettled([
-      this.isCommandAvailable(provider),
+      this.isCommandAvailable(this.resolveProviderCommand(provider, params)),
       this.readJobs(provider)
     ])
     const jobs = jobsResult.status === 'fulfilled' ? jobsResult.value : []
@@ -891,8 +902,8 @@ export class ExternalAutomationsHandler {
     }
   }
 
-  private async runHermesCronCommand(args: string[]): Promise<void> {
-    await execFileAsync('hermes', args, {
+  private async runHermesCronCommand(command: string, args: string[]): Promise<void> {
+    await execFileAsync(command, args, {
       encoding: 'utf-8',
       timeout: 30_000
     })
@@ -913,7 +924,7 @@ export class ExternalAutomationsHandler {
     if (input.workdir) {
       args.push('--workdir', input.workdir)
     }
-    await this.runHermesCronCommand(args)
+    await this.runHermesCronCommand(this.resolveProviderCommand('hermes', params), args)
     this.clearHermesRunCountCache()
     return { ok: true }
   }
@@ -938,7 +949,7 @@ export class ExternalAutomationsHandler {
     if (input.workdir) {
       args.push('--workdir', input.workdir)
     }
-    await this.runHermesCronCommand(args)
+    await this.runHermesCronCommand(this.resolveProviderCommand('hermes', params), args)
     this.clearHermesRunCountCache(jobId)
     return { ok: true }
   }
@@ -953,12 +964,16 @@ export class ExternalAutomationsHandler {
     if (typeof jobId !== 'string' || !EXTERNAL_JOB_ID_PATTERN.test(jobId)) {
       throw new Error('Invalid external automation job ID.')
     }
-    const command =
+    const cronAction =
       provider === 'hermes' ? this.hermesCommand(action) : this.openClawCommand(action)
-    await execFileAsync(provider, ['cron', command, jobId], {
-      encoding: 'utf-8',
-      timeout: 30_000
-    })
+    await execFileAsync(
+      this.resolveProviderCommand(provider, params),
+      ['cron', cronAction, jobId],
+      {
+        encoding: 'utf-8',
+        timeout: 30_000
+      }
+    )
     if (provider === 'hermes') {
       this.clearHermesRunCountCache(jobId)
     }

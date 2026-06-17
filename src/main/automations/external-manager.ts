@@ -17,7 +17,10 @@ import type {
 } from '../../shared/automations-types'
 import type { SshTarget } from '../../shared/ssh-types'
 import type { HermesInstance } from '../../shared/types'
-import { normalizeHermesInstanceConnectionId } from '../../shared/hermes-instance-agent'
+import {
+  normalizeHermesInstanceConnectionId,
+  resolveHermesInstanceCommand
+} from '../../shared/hermes-instance-agent'
 import type { Store } from '../persistence'
 import { getActiveMultiplexer } from '../ipc/ssh'
 import { getActiveHermesHome } from '../hermes/active-home'
@@ -34,6 +37,22 @@ function getHermesJobsFile(home: string = getActiveHermesHome()): string {
 }
 const OPENCLAW_JOBS_FILE = join(homedir(), '.openclaw', 'cron', 'jobs.json')
 const EXTERNAL_JOB_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
+// Why (issue #9/#12): per-instance manager ids carry the instance id so the
+// command resolver can recover the instance's custom CLI path from a mutation.
+const HERMES_INSTANCE_MANAGER_ID_PREFIX = 'hermes:instance:'
+
+/** Resolve the custom Hermes CLI path for a per-instance manager id (issue #12),
+ *  or null for the generic local/per-target managers and openclaw managers. */
+function resolveManagerHermesCliPath(store: Store, managerId: string): string | null {
+  if (!managerId.startsWith(HERMES_INSTANCE_MANAGER_ID_PREFIX)) {
+    return null
+  }
+  const instanceId = managerId.slice(HERMES_INSTANCE_MANAGER_ID_PREFIX.length)
+  const instance = (store.getSettings?.()?.hermesInstances ?? []).find(
+    (candidate) => candidate.id === instanceId
+  )
+  return resolveHermesInstanceCommand(instance)
+}
 const LOCAL_COMMAND_LOOKUP_TIMEOUT_MS = 5_000
 const LOCAL_AUTOMATION_COMMAND_TIMEOUT_MS = 30_000
 
@@ -181,12 +200,16 @@ async function buildLocalHermesManager(input: {
   label: string
   targetLabel: string
   home: string
+  /** Hermes CLI to probe/run (issue #12): the instance's wrapper path or, when
+   *  unset, the bare `hermes` on PATH. */
+  command?: string | null
   /** When true (generic manager) return null if nothing was found, to avoid
    *  cluttering the list. A configured instance always shows. */
   hideWhenEmpty: boolean
 }): Promise<ExternalAutomationManager | null> {
+  const command = input.command?.trim() || 'hermes'
   const [hermesAvailableResult, jobsResult] = await Promise.allSettled([
-    isCommandOnPath('hermes'),
+    isCommandOnPath(command),
     readLocalHermesJobs(input.home)
   ])
   const hermesAvailable =
@@ -277,11 +300,15 @@ async function listRemoteOpenClawManager(target: SshTarget): Promise<ExternalAut
 async function listRemoteManager(
   target: SshTarget,
   provider: ExternalAutomationProvider,
-  overrides?: { managerId?: string; label?: string }
+  overrides?: { managerId?: string; label?: string; command?: string | null }
 ): Promise<ExternalAutomationManager> {
   const providerLabel = provider === 'hermes' ? 'Hermes' : 'OpenClaw'
   const managerProviderId = overrides?.managerId ?? `${provider}:ssh:${target.id}`
   const label = overrides?.label ?? `${providerLabel} on ${target.label}`
+  // Why (issue #12): forward the instance's custom CLI path so the relay probes
+  // and runs that wrapper instead of the bare `hermes` on the remote PATH (the
+  // "Hermes CLI is not on the remote PATH" error). Older relays ignore it.
+  const command = overrides?.command?.trim() || null
   const mux = getActiveMultiplexer(target.id)
   if (!mux || mux.isDisposed()) {
     return {
@@ -297,7 +324,10 @@ async function listRemoteManager(
     }
   }
   try {
-    const result = (await mux.request('externalAutomations.list', { provider })) as {
+    const result = (await mux.request('externalAutomations.list', {
+      provider,
+      ...(command ? { command } : {})
+    })) as {
       jobs?: unknown[]
       hermesAvailable?: boolean
       openclawAvailable?: boolean
@@ -345,8 +375,9 @@ async function listHermesInstanceManager(
   instance: HermesInstance,
   sshTargets: SshTarget[]
 ): Promise<ExternalAutomationManager> {
-  const managerId = `hermes:instance:${instance.id}`
+  const managerId = `${HERMES_INSTANCE_MANAGER_ID_PREFIX}${instance.id}`
   const label = `Hermes — ${instance.name.trim()}`
+  const command = resolveHermesInstanceCommand(instance)
   const connectionId = normalizeHermesInstanceConnectionId(instance.connectionId)
   if (connectionId) {
     const target = sshTargets.find((candidate) => candidate.id === connectionId)
@@ -363,7 +394,9 @@ async function listHermesInstanceManager(
         jobs: []
       }
     }
-    return listRemoteManager(target, 'hermes', { managerId, label })
+    // Why (issue #12): forward the instance's wrapper path so the remote relay
+    // finds it even when it is not on the remote PATH.
+    return listRemoteManager(target, 'hermes', { managerId, label, command })
   }
   // Why: instance.home is the operator's own machine-local setting (same trust
   // boundary as getActiveHermesHome() and the OpenClaw home), not external
@@ -377,6 +410,8 @@ async function listHermesInstanceManager(
     label,
     targetLabel: instance.home.trim() || 'this computer',
     home,
+    // Why (issue #12): probe/run the instance's own wrapper when it pins a path.
+    command,
     hideWhenEmpty: false
   })
   // buildLocalHermesManager only returns null when hideWhenEmpty is true.
@@ -581,11 +616,15 @@ function hermesCronEditArgs(
 }
 
 export async function createExternalAutomation(
-  input: ExternalAutomationCreateInput
+  input: ExternalAutomationCreateInput,
+  store: Store
 ): Promise<void> {
   const normalized = normalizeHermesCronMutationInput(input)
+  // Why (issue #12): a per-instance manager with a custom CLI path must run that
+  // wrapper, not the bare `hermes`, both locally and over the relay.
+  const command = resolveManagerHermesCliPath(store, input.managerId)
   if (input.target.type === 'local') {
-    await runLocalAutomationCommand('hermes', hermesCronCreateArgs(normalized))
+    await runLocalAutomationCommand(command ?? 'hermes', hermesCronCreateArgs(normalized))
     clearHermesCronOutputRunCountCache()
     return
   }
@@ -595,19 +634,25 @@ export async function createExternalAutomation(
   }
   await mux.request('externalAutomations.create', {
     provider: input.provider,
+    ...(command ? { command } : {}),
     ...normalized
   })
 }
 
 export async function updateExternalAutomation(
-  input: ExternalAutomationUpdateInput
+  input: ExternalAutomationUpdateInput,
+  store: Store
 ): Promise<void> {
   if (!EXTERNAL_JOB_ID_PATTERN.test(input.jobId)) {
     throw new Error('Invalid external automation job ID.')
   }
   const normalized = normalizeHermesCronMutationInput(input)
+  const command = resolveManagerHermesCliPath(store, input.managerId)
   if (input.target.type === 'local') {
-    await runLocalAutomationCommand('hermes', hermesCronEditArgs(input.jobId, normalized))
+    await runLocalAutomationCommand(
+      command ?? 'hermes',
+      hermesCronEditArgs(input.jobId, normalized)
+    )
     clearHermesCronOutputRunCountCache(input.jobId)
     return
   }
@@ -618,22 +663,27 @@ export async function updateExternalAutomation(
   await mux.request('externalAutomations.update', {
     provider: input.provider,
     jobId: input.jobId,
+    ...(command ? { command } : {}),
     ...normalized
   })
 }
 
 export async function runExternalAutomationAction(
-  input: ExternalAutomationActionInput
+  input: ExternalAutomationActionInput,
+  store: Store
 ): Promise<void> {
   if (!EXTERNAL_JOB_ID_PATTERN.test(input.jobId)) {
     throw new Error('Invalid external automation job ID.')
   }
-  const command =
+  const cronAction =
     input.provider === 'hermes'
       ? hermesCommandForAction(input.action)
       : openClawCommandForAction(input.action)
+  // Why (issue #12): a per-instance manager runs its custom Hermes wrapper; the
+  // generic/openclaw managers fall back to the bare provider command.
+  const cliCommand = resolveManagerHermesCliPath(store, input.managerId) ?? input.provider
   if (input.target.type === 'local') {
-    await runLocalAutomationCommand(input.provider, ['cron', command, input.jobId])
+    await runLocalAutomationCommand(cliCommand, ['cron', cronAction, input.jobId])
     if (input.provider === 'hermes') {
       clearHermesCronOutputRunCountCache(input.jobId)
     }
@@ -643,9 +693,11 @@ export async function runExternalAutomationAction(
   if (!mux || mux.isDisposed()) {
     throw new Error(`SSH target "${input.target.connectionId}" is not connected.`)
   }
+  const remoteCommand = resolveManagerHermesCliPath(store, input.managerId)
   await mux.request('externalAutomations.act', {
     provider: input.provider,
     action: input.action,
-    jobId: input.jobId
+    jobId: input.jobId,
+    ...(remoteCommand ? { command: remoteCommand } : {})
   })
 }

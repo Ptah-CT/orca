@@ -52,6 +52,24 @@ describe('ExternalAutomationsHandler', () => {
     )
   })
 
+  it('runs the per-instance CLI path when the host passes one (issue #12)', async () => {
+    const { requestHandlers } = createHandlerHarness()
+
+    await requestHandlers.get('externalAutomations.act')?.({
+      provider: 'hermes',
+      action: 'run',
+      jobId: 'job-1',
+      command: '/opt/hermes/bin/hermes'
+    })
+
+    expect(execFileMock).toHaveBeenCalledWith(
+      '/opt/hermes/bin/hermes',
+      ['cron', 'run', 'job-1'],
+      { encoding: 'utf-8', timeout: 30_000 },
+      expect.any(Function)
+    )
+  })
+
   it('paginates remote Hermes run history after ref lookup', async () => {
     const { handler, requestHandlers } = createHandlerHarness()
     const handlerInternals = handler as unknown as {
