@@ -21,9 +21,18 @@ export type AgentStatusForwardEvent = {
     state: 'working' | 'blocked' | 'waiting' | 'done'
     agentType?: string
     toolName?: string
+    // The agent's most recent assistant message — the same text the desktop
+    // notification shows as its summary. Mirrored into the room on
+    // completion/attention states so a forward isn't just a bare status line.
+    lastAssistantMessage?: string
     interrupted?: boolean
   }
 }
+
+// A Matrix room message can hold far more than an OS toast (which caps at ~180),
+// but an unbounded assistant message would flood the room — cap the mirrored
+// summary at a generous-but-bounded length.
+const SUMMARY_MAX_LENGTH = 1500
 
 const lastForwardedState = new Map<string, string>()
 
@@ -31,6 +40,20 @@ const lastForwardedState = new Map<string, string>()
 // attention" signals; everything else is routine status.
 function isAttention(payload: AgentStatusForwardEvent['payload']): boolean {
   return payload.state === 'blocked' || payload.interrupted === true
+}
+
+// Trims surrounding whitespace and truncates with an ellipsis at a UTF-16-safe
+// boundary (never split a surrogate pair). Newlines inside the message are kept
+// — Matrix m.text renders them, unlike the single-line OS-toast preview.
+function normalizeSummary(value: string | undefined): string {
+  const trimmed = value?.trim() ?? ''
+  if (trimmed.length <= SUMMARY_MAX_LENGTH) {
+    return trimmed
+  }
+  const truncated = trimmed.slice(0, SUMMARY_MAX_LENGTH - 1)
+  const lastCode = truncated.charCodeAt(truncated.length - 1)
+  const safe = lastCode >= 0xd800 && lastCode <= 0xdbff ? truncated.slice(0, -1) : truncated
+  return `${safe}…`
 }
 
 function describeStatus(payload: AgentStatusForwardEvent['payload']): string {
@@ -68,7 +91,14 @@ export function forwardAgentStatusToMatrix(
   lastForwardedState.set(event.paneKey, event.payload.state)
 
   const handle = handleForPaneKey(event.paneKey)
-  const body = formatHandlePrefix(handle, describeStatus(event.payload))
+  const status = describeStatus(event.payload)
+  // Mirror the notification's summary (the agent's last assistant message) below
+  // the status line, but only when the agent has paused/finished — on `working`
+  // the message is transient streaming/tool activity (toolName already conveys
+  // it), so appending it would be noise rather than a summary.
+  const summary =
+    event.payload.state === 'working' ? '' : normalizeSummary(event.payload.lastAssistantMessage)
+  const body = formatHandlePrefix(handle, summary ? `${status}\n${summary}` : status)
   // Fire-and-forget so a forward never blocks the status pipeline — but loud on
   // failure: swallowing the send result hides real breakage (a send failing, or
   // the client not running). Log it so it surfaces in the readable main-process
