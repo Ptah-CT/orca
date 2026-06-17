@@ -382,5 +382,6 @@ module.exports = {
   prunePackagedSherpaOnnx,
   prunePackagedRuntimeTypeDeclarations,
   prunePackagedZodSources,
+  resolvePackageJsonPath,
   verifyPackagedMainRuntimeDeps
 }

@@ -38,10 +38,15 @@
 stages:
   - review
 
-# Nur auf Merge-Requests — keine push-Pipelines.
+# Nur auf Merge-Requests aus DIESEM Projekt — keine push-Pipelines, keine Fork-MRs.
+# Sicherheitsgrenze: der Shell-Runner traegt Host-OAuth-Logins (~/.claude, ~/.config/
+# opencode, ~/.gemini/antigravity-cli), die JEDE ausgefuehrte Pipeline lesen kann — eine
+# MR kontrolliert ihre eigene .gitlab-ci.yml. Darum laeuft die Pipeline nur fuer MRs,
+# deren Quell-Branch im kanonischen Projekt liegt (Committers mit Push-Recht), nie von
+# einem externen Fork. Siehe ci/review/README.md → "Credential-Modell & Trust-Boundary".
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_MERGE_REQUEST_PROJECT_ID'
 
 variables:
   # Native Tool-Pfade in den PATH heben (shell-executor erbt nur Minimal-Env).

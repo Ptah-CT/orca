@@ -34,10 +34,11 @@ prompt, the engine answers once. There is **no agentic re-prompt loop**, so the
 | Wall-clock | `timeout 600s` | `timeout 600s` | `timeout 600s` + `--print-timeout` |
 | Fail-loud | crash on no-findings / HTTP≠201; CRITICAL → exit 1 blocks MR | | |
 
-## No credentials in CI
+## Credential-Modell & Trust-Boundary
 
-The CLIs are **already authenticated on the runner host** (`bootstrap-shell-1`),
-so the jobs inject **no** API keys and use no GitLab secret variables for auth:
+The jobs inject **no** API keys and use no GitLab secret variables for the LLM
+auth — the CLIs are **already authenticated on the runner host**
+(`bootstrap-shell-1`):
 
 | Engine | Login on the runner |
 |--------|---------------------|
@@ -47,6 +48,25 @@ so the jobs inject **no** API keys and use no GitLab secret variables for auth:
 
 The only GitLab CI variable used is the existing **`REVIEWDOG_GITLAB_API_TOKEN`**
 (api-scope, to POST the MR note).
+
+> ⚠ **Diese Logins sind kein "no credentials" — sie liegen als Dateien im
+> Runner-`$HOME`.** Auf einem **shell executor** läuft jede Pipeline als der
+> Runner-User und kann diese Dateien lesen; eine MR kontrolliert ihre eigene
+> `.gitlab-ci.yml` und könnte die Tokens exfiltrieren. Die Sicherheit kommt daher
+> **nicht** aus der Job-Definition, sondern aus zwei Schranken:
+>
+> 1. **Wer die Pipeline starten darf.** `workflow.rules` lässt die Pipeline nur
+>    für MRs laufen, deren Quell-Branch **im kanonischen Projekt** liegt
+>    (`CI_MERGE_REQUEST_SOURCE_PROJECT_ID == CI_MERGE_REQUEST_PROJECT_ID`) — also
+>    von Committers mit Push-Recht, **nie von einem externen Fork**.
+> 2. **Runner-Isolation.** Der `xinfty-shell`-Runner sollte **dediziert** sein und
+>    nur nicht-kritische, ToS-konforme Accounts tragen (siehe Antigravity-Hinweis
+>    unten). Wer Push-Recht auf das Projekt hat, ist gegenüber diesen Tokens
+>    ohnehin im Trust-Boundary.
+>
+> Für stärkere Isolation: pro-Job-Credentials aus einem Vault statt persistenter
+> `$HOME`-Logins, oder ein Container-Executor mit nur zur Laufzeit gemounteten
+> Secrets.
 
 > ⚠ **Antigravity ToS:** automated use of a Google Antigravity account can be
 > banned/shadow-banned. Use an established, non-critical account.
