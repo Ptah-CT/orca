@@ -204,4 +204,29 @@ describe('routeInbound', () => {
       inReplyTo: '$evt'
     })
   })
+
+  it('strips a Bogen sheet and delivers the message with a provenance badge', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    const runtime = makeRuntime()
+    const envelope = { signer_entity_id: 'grauer_herr', algorithm: 'ML-DSA-87-pure' }
+    const b64 = Buffer.from(JSON.stringify(envelope), 'utf-8').toString('base64')
+    await routeInbound(runtime, inbound(`@a3f9 run the tests\n[BOGEN]${b64}[/BOGEN]`))
+    expect(runtime.sendTerminal).toHaveBeenCalledWith('term-1', {
+      text: 'run the tests\n[bogen · signed-by:grauer_herr · ML-DSA-87-pure]',
+      enter: true
+    })
+  })
+
+  it('strips the Bogen sheet from a pending-ask answer without a badge', async () => {
+    paneKeyForHandle.mockReturnValue('tab:leaf')
+    hasPendingAsk.mockReturnValue(true)
+    const runtime = makeRuntime()
+    const b64 = Buffer.from(JSON.stringify({ signer_entity_id: 'angel' }), 'utf-8').toString(
+      'base64'
+    )
+    await routeInbound(runtime, inbound(`@a3f9 yes, proceed\n[BOGEN]${b64}[/BOGEN]`))
+    // The answer the waiting agent receives is the clean utterance — no base64, no badge.
+    expect(resolveAsk).toHaveBeenCalledWith('tab:leaf', 'yes, proceed')
+    expect(runtime.sendTerminal).not.toHaveBeenCalled()
+  })
 })
