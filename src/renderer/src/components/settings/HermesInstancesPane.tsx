@@ -36,6 +36,7 @@ export function HermesInstancesPane({
   const confirm = useConfirmationDialog()
   const [editor, setEditor] = useState<EditorState>(null)
   const [connectionLabels, setConnectionLabels] = useState<Record<string, string>>({})
+  const [connectionError, setConnectionError] = useState<string | null>(null)
 
   // Why: resolve each instance's connectionId to its SSH target label for
   // display. Targets are listed once on mount; the list is small and rarely
@@ -53,13 +54,16 @@ export function HermesInstancesPane({
           labels[target.id] = target.label
         }
         setConnectionLabels(labels)
+        setConnectionError(null)
       })
       .catch((error: unknown) => {
-        // Why: fail loud — a transient listTargets failure must surface in logs
-        // rather than silently showing every bound instance as "(not connected)".
+        // Why: fail loud — surface the failure in the pane (not just a console
+        // log) so bound instances showing "(not connected)" are explained by a
+        // visible load error rather than mistaken for a real disconnection.
         console.error('Failed to load SSH targets for Hermes instances pane:', error)
         if (!cancelled) {
           setConnectionLabels({})
+          setConnectionError(error instanceof Error ? error.message : String(error))
         }
       })
     return () => {
@@ -135,6 +139,16 @@ export function HermesInstancesPane({
           </Button>
         </div>
       </div>
+
+      {connectionError ? (
+        <p className="text-xs text-destructive">
+          {translate(
+            'auto.components.settings.HermesInstancesPane.connectionLoadError',
+            'Could not load SSH connections: {{value0}}. Bound instances may show as not connected.',
+            { value0: connectionError }
+          )}
+        </p>
+      ) : null}
 
       <HermesInstancesList
         instances={instances}

@@ -54,6 +54,7 @@ export function HermesInstanceDialog({
 }: HermesInstanceDialogProps): React.JSX.Element {
   const [draft, setDraft] = useState<HermesInstance>(instance)
   const [sshTargets, setSshTargets] = useState<SshTarget[]>([])
+  const [sshError, setSshError] = useState<string | null>(null)
   const wasOpenRef = useRef(open)
   const syncedInstanceRef = useRef(instance)
 
@@ -69,14 +70,17 @@ export function HermesInstanceDialog({
       .then((targets) => {
         if (!cancelled) {
           setSshTargets(targets as SshTarget[])
+          setSshError(null)
         }
       })
       .catch((error: unknown) => {
-        // Why: fail loud — a transient listTargets failure must be visible in
-        // logs, not silently degrade the picker to a local-only list.
+        // Why: fail loud — surface the failure in the dialog (not just a console
+        // log) so the user knows the connection list is incomplete rather than
+        // mistaking the empty picker for "no SSH connections configured".
         console.error('Failed to load SSH targets for Hermes instance dialog:', error)
         if (!cancelled) {
           setSshTargets([])
+          setSshError(error instanceof Error ? error.message : String(error))
         }
       })
     return () => {
@@ -241,6 +245,15 @@ export function HermesInstanceDialog({
                 'Run this instance on an SSH connection. Local keeps it on this computer.'
               )}
             </p>
+            {sshError ? (
+              <p className="text-xs text-destructive">
+                {translate(
+                  'auto.components.hermes.instances.HermesInstanceDialog.connectionLoadError',
+                  'Could not load SSH connections: {{value0}}',
+                  { value0: sshError }
+                )}
+              </p>
+            ) : null}
           </div>
         </div>
 

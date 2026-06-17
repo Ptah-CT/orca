@@ -8048,7 +8048,8 @@
           "deleteConfirm": "Delete",
           "title": "Hermes Instances",
           "description": "Each instance points Orca at a Hermes home directory. The active instance drives the status hook, session scanner, and automations. No active instance keeps the default (~/.hermes or $HERMES_HOME).",
-          "addInstance": "Add Instance"
+          "addInstance": "Add Instance",
+          "connectionLoadError": "Could not load SSH connections: {{value0}}. Bound instances may show as not connected."
         },
         "hermes": {
           "instances": {
@@ -11522,7 +11523,8 @@
             "connectionLabel": "SSH connection",
             "connectionLocal": "This computer (local)",
             "connectionMissing": "{{value0}} (not connected)",
-            "connectionHelp": "Run this instance on an SSH connection. Local keeps it on this computer."
+            "connectionHelp": "Run this instance on an SSH connection. Local keeps it on this computer.",
+            "connectionLoadError": "Could not load SSH connections: {{value0}}"
           }
         }
       }
