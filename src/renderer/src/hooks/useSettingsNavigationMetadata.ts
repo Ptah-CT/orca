@@ -22,6 +22,7 @@ import {
   Palette,
   PanelsTopLeft,
   Play,
+  ScrollText,
   Server,
   ShieldCheck,
   SlidersHorizontal,
@@ -43,6 +44,7 @@ import { getAgentsPaneSearchEntries } from '@/components/settings/agents-search'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations-search'
 import { getGitPaneSearchEntries } from '@/components/settings/git-search'
+import { getGitProviderApiBudgetSearchEntries } from '@/components/settings/git-provider-api-budget-search'
 import { getCommitMessageAiPaneSearchEntries } from '@/components/settings/commit-message-ai-search'
 import { getTasksPaneSearchEntries } from '@/components/settings/tasks-search'
 import { getFloatingWorkspaceSearchEntries } from '@/components/settings/floating-workspace-search'
@@ -50,6 +52,7 @@ import { getAppearancePaneSearchEntries } from '@/components/settings/appearance
 import { getInputPaneSearchEntries } from '@/components/settings/input-search'
 import { getTerminalPaneSearchEntries } from '@/components/settings/terminal-search'
 import { getQuickCommandsPaneSearchEntries } from '@/components/settings/quick-commands-search'
+import { getDevRulesPaneSearchEntries } from '@/components/settings/dev-rules-search'
 import { getBrowserPaneCombinedSearchEntries } from '@/components/settings/browser-pane-search'
 import { getNotificationsPaneSearchEntries } from '@/components/settings/notifications-search'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration-search'
@@ -239,7 +242,11 @@ export function buildSettingsNavigationMetadata({
       icon: GitBranch,
       // Why: Git AI Author is rendered inside Git, so shared
       // metadata must search both surfaces wherever Git appears.
-      searchEntries: [...getGitPaneSearchEntries(), ...getCommitMessageAiPaneSearchEntries()],
+      searchEntries: [
+        ...getGitPaneSearchEntries(),
+        ...getCommitMessageAiPaneSearchEntries(),
+        ...getGitProviderApiBudgetSearchEntries()
+      ],
       group: 'workflows'
     },
     {
@@ -273,6 +280,17 @@ export function buildSettingsNavigationMetadata({
       ),
       icon: Play,
       searchEntries: getQuickCommandsPaneSearchEntries(),
+      group: 'workflows'
+    },
+    {
+      id: 'dev-rules',
+      title: translate('auto.hooks.useSettingsNavigationMetadata.devRulesTitle', 'Dev Rules'),
+      description: translate(
+        'auto.hooks.useSettingsNavigationMetadata.devRulesDescription',
+        'Coding principles and additive system messages for agents, scoped globally or per project.'
+      ),
+      icon: ScrollText,
+      searchEntries: getDevRulesPaneSearchEntries(),
       group: 'workflows'
     },
     ...(showDesktopOnlySettings
