@@ -597,6 +597,9 @@
         "b49abbd2f7": "Agents",
         "devRulesTitle": "Dev Rules",
         "devRulesDescription": "Coding principles and additive system messages for agents, scoped globally or per project."
+      },
+      "useGitLabAssigneeAutoStart": {
+        "0292589993": "Auto-start: could not load GitLab issues for \"{{value0}}\" — {{value1}}"
       }
     },
     "components": {
@@ -8773,6 +8776,13 @@
                   "8c6d15a07d": "Create PR",
                   "d37e68f61d": "Preparing branch for review…",
                   "c72e5e65d1": "Prepare this branch and create a {{value0}}"
+                }
+              },
+              "branch": {
+                "context": {
+                  "stats": {
+                    "1381db635b": "even"
+                  }
                 }
               }
             }

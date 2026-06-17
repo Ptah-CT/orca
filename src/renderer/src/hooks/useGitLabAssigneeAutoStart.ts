@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { launchWorkItemDirect } from '@/lib/launch-work-item-direct'
 import { isGitRepoKind } from '../../../shared/repo-kind'
 import type { GitLabWorkItem } from '../../../shared/gitlab-types'
+import { translate } from '@/i18n/i18n'
 
 // Why: this watcher does nothing more than the normal "select an issue and
 // start its processing in Orca" click — it just fires it automatically when a
@@ -89,7 +90,7 @@ export function useGitLabAssigneeAutoStart(): void {
       reportedRepoErrorsRef.current.add(repo.id)
       const name = repo.displayName ?? repo.path
       const reason = detail instanceof Error ? detail.message : String(detail)
-      toast.error(`Auto-start: could not load GitLab issues for "${name}" — ${reason}`)
+      toast.error(translate("auto.hooks.useGitLabAssigneeAutoStart.0292589993", "Auto-start: could not load GitLab issues for \"{{value0}}\" — {{value1}}", { value0: name, value1: reason }))
     }
 
     const tick = async (): Promise<void> => {
