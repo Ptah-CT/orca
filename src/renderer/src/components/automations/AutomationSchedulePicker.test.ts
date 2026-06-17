@@ -30,6 +30,7 @@ const BASE_DRAFT: AutomationDraft = {
   customSchedule: '',
   missedRunGraceMinutes: '720',
   scheduleWarning: null,
+  scheduleEnabled: true,
   webhookEnabled: false,
   webhookSecretMode: 'none',
   webhookSecret: ''
