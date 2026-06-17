@@ -19,6 +19,12 @@ const eventToPaneKey = new Map<string, string>()
 // Re-recording the same eventId refreshes it to most-recent. Evicts the oldest
 // entry once the map exceeds the cap so it stays bounded.
 export function recordOutboundMessage(eventId: string, paneKey: string): void {
+  // Defensive: never key on an empty/missing id. Callers only record after a
+  // successful send (eventId is a real string), but guard so a malformed id can
+  // never poison the map or its eviction.
+  if (!eventId) {
+    return
+  }
   // Delete-then-set so a repeat eventId moves to the end (most-recent), keeping
   // eviction honest about recency.
   if (eventToPaneKey.has(eventId)) {

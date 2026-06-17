@@ -114,8 +114,9 @@ export function stripReplyFallback(body: string): string {
     i += 1
   }
   // Consume exactly one blank separator line between the quote block and the
-  // reply, when present; a missing separator just means no further trim.
-  if (i < lines.length && lines[i] === '') {
+  // reply, when present; a missing separator just means no further trim. Handle
+  // CRLF bodies where the "blank" line is "\r", not "".
+  if (i < lines.length && (lines[i] === '' || lines[i] === '\r')) {
     i += 1
   }
   return lines.slice(i).join('\n')
