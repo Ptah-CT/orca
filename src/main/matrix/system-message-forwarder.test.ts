@@ -105,4 +105,42 @@ describe('forwardAgentStatusToMatrix', () => {
     )
     expect(sendToRoom).not.toHaveBeenCalled()
   })
+
+  it('mirrors the assistant-message summary below the status line on done', () => {
+    forwardAgentStatusToMatrix(
+      ALL_ON,
+      event('done', { agentType: 'claude', lastAssistantMessage: 'Fixed the auth bug.' })
+    )
+    expect(sendToRoom).toHaveBeenCalledTimes(1)
+    const body = sendToRoom.mock.calls[0][0]
+    expect(body).toContain('[orca h-tab:leaf] claude finished')
+    expect(body).toContain('\nFixed the auth bug.')
+  })
+
+  it('includes the summary on a blocked attention state', () => {
+    forwardAgentStatusToMatrix(
+      { matrixForwardSystemMessages: true, matrixForwardErrors: true },
+      event('blocked', { lastAssistantMessage: 'Which environment should I deploy to?' })
+    )
+    expect(sendToRoom.mock.calls[0][0]).toContain('Which environment should I deploy to?')
+  })
+
+  it('omits the summary on working (transient tool activity, not a summary)', () => {
+    forwardAgentStatusToMatrix(
+      ALL_ON,
+      event('working', { agentType: 'claude', lastAssistantMessage: 'partial streamed text' })
+    )
+    const body = sendToRoom.mock.calls[0][0]
+    expect(body).not.toContain('partial streamed text')
+    expect(body).not.toContain('\n')
+  })
+
+  it('truncates an overlong summary with an ellipsis', () => {
+    const long = 'x'.repeat(5000)
+    forwardAgentStatusToMatrix(ALL_ON, event('done', { lastAssistantMessage: long }))
+    const body = sendToRoom.mock.calls[0][0]
+    // Status line + handle prefix + a bounded summary, not the full 5000 chars.
+    expect(body.length).toBeLessThan(1700)
+    expect(body.endsWith('…')).toBe(true)
+  })
 })
