@@ -1,5 +1,6 @@
 import { getMatrixService } from './matrix-service'
 import { parseInboundHandle, stripReplyFallback } from './matrix-event-format'
+import { appendBogenBadge, stripInboundBogen } from './bogen-sheet'
 import { paneKeyForHandle } from './session-handle-registry'
 import { paneKeyForOutboundEvent } from './outbound-message-session-registry'
 import { hasPendingAsk, resolveAsk } from './operator-ask-registry'
@@ -32,24 +33,35 @@ export function startMatrixInboundRouter(runtime: RuntimeDelivery): () => void {
 // Resolved routing target. `paneKey` is null when an @handle resolved to no
 // session (the loud "not a known" path); `handle` is set only on the @handle path
 // so that reply can name it. A reply-relation target always has a real pane key.
-type RouteTarget = { paneKey: string | null; text: string; handle: string | null }
+// `badge` is the compact provenance marker derived from a stripped Bogen sheet
+// (null when the message carried none).
+type RouteTarget = {
+  paneKey: string | null
+  text: string
+  handle: string | null
+  badge: string | null
+}
 
 // Reply-relation takes precedence over @handle: a reply to one of the relay's
 // messages routes to THAT session, stripping the rich-reply quote fallback to
 // recover what the operator typed. A reply to an unknown/evicted event (paneKey
 // null) falls through to @handle parsing, as does a non-reply message.
 function resolveRoute(message: InboundMatrixMessage): RouteTarget | null {
+  // Strip the trailing Bogen sheet first: it is appended at the end, independent
+  // of the leading reply-quote / @handle routing tokens, so removing it up front
+  // leaves those parsers operating on clean text and recovers the badge once.
+  const { text: cleanBody, badge } = stripInboundBogen(message.body)
   if (message.inReplyToEventId) {
     const paneKey = paneKeyForOutboundEvent(message.inReplyToEventId)
     if (paneKey) {
-      return { paneKey, text: stripReplyFallback(message.body), handle: null }
+      return { paneKey, text: stripReplyFallback(cleanBody), handle: null, badge }
     }
   }
-  const { handle, rest } = parseInboundHandle(message.body)
+  const { handle, rest } = parseInboundHandle(cleanBody)
   if (!handle) {
     return null
   }
-  return { paneKey: paneKeyForHandle(handle), text: rest, handle }
+  return { paneKey: paneKeyForHandle(handle), text: rest, handle, badge }
 }
 
 export async function routeInbound(
@@ -60,7 +72,7 @@ export async function routeInbound(
   if (!target) {
     return
   }
-  const { handle, text } = target
+  const { handle, text, badge } = target
   // Only the @handle path can name a handle that maps to no session; the reply
   // path always resolved a real pane key, so only the former replies loudly here.
   if (target.paneKey === null) {
@@ -95,7 +107,10 @@ export async function routeInbound(
     return
   }
   try {
-    await runtime.sendTerminal(terminalHandle, { text, enter: true })
+    // Surface provenance in place of the stripped sheet: the agent sees the clean
+    // message followed by a compact `[bogen · signed-by:…]` badge (the ask path
+    // above deliberately keeps the answer badge-free — it is consumed as data).
+    await runtime.sendTerminal(terminalHandle, { text: appendBogenBadge(text, badge), enter: true })
     // Acknowledge receipt so the operator can see their message was delivered to
     // the session — otherwise inbound delivery is silent and they can't tell it
     // landed (encrypted-room replies show no other feedback).
