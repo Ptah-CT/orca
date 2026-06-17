@@ -43,6 +43,19 @@ describe('normalizeHermesInstances', () => {
     expect(result[0]?.id).toBe('hermes-instance-1')
   })
 
+  it('carries a trimmed connectionId and omits it when empty', () => {
+    const result = normalizeHermesInstances([
+      { id: 'a', name: 'Remote', home: '', connectionId: '  devbox  ' },
+      { id: 'b', name: 'Local', home: '/x', connectionId: '   ' },
+      { id: 'c', name: 'Plain', home: '/y' }
+    ])
+    expect(result).toEqual([
+      { id: 'a', name: 'Remote', home: '', connectionId: 'devbox' },
+      { id: 'b', name: 'Local', home: '/x' },
+      { id: 'c', name: 'Plain', home: '/y' }
+    ])
+  })
+
   it('de-duplicates colliding ids', () => {
     const result = normalizeHermesInstances([
       { id: 'dup', name: 'A', home: '/a' },

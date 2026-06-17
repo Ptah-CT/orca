@@ -8020,7 +8020,9 @@
           "activeBadge": "Active",
           "editAria": "Edit {{value0}}",
           "removeAria": "Remove {{value0}}",
-          "empty": "No Hermes instances yet. Orca uses the default home (~/.hermes or $HERMES_HOME)."
+          "empty": "No Hermes instances yet. Orca uses the default home (~/.hermes or $HERMES_HOME).",
+          "connection": "SSH: {{value0}}",
+          "connectionMissing": "SSH: {{value0}} (not connected)"
         },
         "HermesInstancesPane": {
           "deleteTitle": "Delete “{{value0}}”?",
@@ -11487,7 +11489,11 @@
             "homeLabel": "Home path",
             "homePlaceholder": "~/.hermes (leave empty for the default)",
             "cancel": "Cancel",
-            "save": "Save"
+            "save": "Save",
+            "connectionLabel": "SSH connection",
+            "connectionLocal": "This computer (local)",
+            "connectionMissing": "{{value0}} (not connected)",
+            "connectionHelp": "Run this instance on an SSH connection. Local keeps it on this computer."
           }
         }
       }

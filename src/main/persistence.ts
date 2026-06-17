@@ -2656,6 +2656,13 @@ export class Store {
               parsed.settings?.activeHermesInstanceId,
               normalizeHermesInstances(parsed.settings?.hermesInstances)
             ),
+            // Why: the default-agent Hermes instance (issue #9) must validate
+            // against the configured list so a deleted instance never pins a
+            // missing default. Same "exists or null" rule as the active id.
+            defaultHermesInstanceId: normalizeActiveHermesInstanceId(
+              parsed.settings?.defaultHermesInstanceId,
+              normalizeHermesInstances(parsed.settings?.hermesInstances)
+            ),
             terminalCustomThemes: normalizeTerminalCustomThemes(
               parsed.settings?.terminalCustomThemes
             ),
@@ -3394,6 +3401,7 @@ export class Store {
     linkedTask?: FolderWorkspace['linkedTask']
     connectionId?: string | null
     createdWithAgent?: FolderWorkspace['createdWithAgent']
+    createdWithHermesInstanceId?: FolderWorkspace['createdWithHermesInstanceId']
     pendingFirstAgentMessageRename?: boolean
   }): FolderWorkspace {
     const group = (this.state.projectGroups ?? []).find(
@@ -3420,6 +3428,9 @@ export class Store {
       isPinned: false,
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
+      ...(input.createdWithHermesInstanceId
+        ? { createdWithHermesInstanceId: input.createdWithHermesInstanceId }
+        : {}),
       ...(input.pendingFirstAgentMessageRename === true && input.createdWithAgent
         ? { pendingFirstAgentMessageRename: true }
         : {}),
@@ -3448,6 +3459,7 @@ export class Store {
         | 'manualOrder'
         | 'workspaceStatus'
         | 'createdWithAgent'
+        | 'createdWithHermesInstanceId'
         | 'pendingFirstAgentMessageRename'
         | 'firstAgentMessageRenameError'
         | 'lastActivityAt'
@@ -3494,6 +3506,9 @@ export class Store {
     }
     if (updates.createdWithAgent !== undefined) {
       workspace.createdWithAgent = updates.createdWithAgent
+    }
+    if (updates.createdWithHermesInstanceId !== undefined) {
+      workspace.createdWithHermesInstanceId = updates.createdWithHermesInstanceId
     }
     if (updates.pendingFirstAgentMessageRename !== undefined) {
       workspace.pendingFirstAgentMessageRename = updates.pendingFirstAgentMessageRename
@@ -4515,20 +4530,38 @@ export class Store {
     if ('hermesInstances' in updates) {
       sanitizedUpdates.hermesInstances = normalizeHermesInstances(updates.hermesInstances)
     }
-    if ('hermesInstances' in updates || 'activeHermesInstanceId' in updates) {
+    if (
+      'hermesInstances' in updates ||
+      'activeHermesInstanceId' in updates ||
+      'defaultHermesInstanceId' in updates
+    ) {
       // Why: the active id must validate against whichever instance list ends
       // up persisted — the incoming one if present, otherwise the current one —
       // so deleting an instance or sending a stale id never pins a missing home.
       const effectiveInstances =
         sanitizedUpdates.hermesInstances ?? this.getSettings().hermesInstances ?? []
-      const rawActiveId =
-        'activeHermesInstanceId' in updates
-          ? updates.activeHermesInstanceId
-          : this.getSettings().activeHermesInstanceId
-      sanitizedUpdates.activeHermesInstanceId = normalizeActiveHermesInstanceId(
-        rawActiveId,
-        effectiveInstances
-      )
+      if ('hermesInstances' in updates || 'activeHermesInstanceId' in updates) {
+        const rawActiveId =
+          'activeHermesInstanceId' in updates
+            ? updates.activeHermesInstanceId
+            : this.getSettings().activeHermesInstanceId
+        sanitizedUpdates.activeHermesInstanceId = normalizeActiveHermesInstanceId(
+          rawActiveId,
+          effectiveInstances
+        )
+      }
+      // Why (issue #9): the default-agent Hermes instance is revalidated on any
+      // instance-list change too, so deleting an instance clears it as a default.
+      if ('hermesInstances' in updates || 'defaultHermesInstanceId' in updates) {
+        const rawDefaultId =
+          'defaultHermesInstanceId' in updates
+            ? updates.defaultHermesInstanceId
+            : this.getSettings().defaultHermesInstanceId
+        sanitizedUpdates.defaultHermesInstanceId = normalizeActiveHermesInstanceId(
+          rawDefaultId,
+          effectiveInstances
+        )
+      }
     }
     if ('terminalCustomThemes' in updates) {
       sanitizedUpdates.terminalCustomThemes = normalizeTerminalCustomThemes(
