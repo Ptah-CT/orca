@@ -68,9 +68,20 @@ export function forwardAgentStatusToMatrix(
 
   const handle = handleForPaneKey(event.paneKey)
   const body = formatHandlePrefix(handle, describeStatus(event.payload))
-  // Fire-and-forget: a status forward must never block the status pipeline; the
-  // service surfaces send failures via its own status/error channel.
-  void getMatrixService().sendToRoom(body)
+  // Fire-and-forget so a forward never blocks the status pipeline — but loud on
+  // failure: swallowing the send result hides real breakage (a send failing, or
+  // the client not running). Log it so it surfaces in the readable main-process
+  // output instead of vanishing.
+  void getMatrixService()
+    .sendToRoom(body)
+    .then((result) => {
+      if (!result.ok) {
+        console.warn(`[matrix] system-message forward failed: ${result.error}`)
+      }
+    })
+    .catch((error) => {
+      console.warn(`[matrix] system-message forward threw: ${String(error)}`)
+    })
 }
 
 // Testing seam: clears the per-session dedupe memory.

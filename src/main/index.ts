@@ -763,6 +763,14 @@ function openMainWindow(): BrowserWindow {
         return
       }
       maybeAutoRenameBranchOnFirstWorkFromHook({ paneKey, tabId, worktreeId, payload, isReplay })
+      // Why here too: Claude/Codex report status via the agent-hooks HTTP path
+      // (this listener), not the OSC terminal path, so the Matrix system-message
+      // forwarder must fire here or it never runs for those agents. Skip replays
+      // (status restored on startup, not a live transition); the forwarder's
+      // per-session dedupe prevents a double-send if an agent also emits OSC status.
+      if (!isReplay && store) {
+        forwardAgentStatusToMatrix(store.getSettings(), { paneKey, payload })
+      }
       const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
       const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
       mainWindow?.webContents.send('agentStatus:set', {
