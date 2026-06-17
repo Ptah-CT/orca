@@ -426,6 +426,8 @@ describe('getAgentLabel', () => {
     expect(getAgentLabel('Antigravity running')).toBe('Antigravity')
     expect(getAgentLabel('agy working')).toBe('Antigravity')
     expect(getAgentLabel('Grok running')).toBe('Grok')
+    expect(getAgentLabel('MiMo running')).toBe('MiMo')
+    expect(getAgentLabel('⠋ MiMo')).toBe('MiMo')
     expect(getAgentLabel('⠋ Droid')).toBe('Droid')
     expect(getAgentLabel('Droid ready')).toBe('Droid')
     expect(getAgentLabel('⠋ Hermes')).toBe('Hermes')
@@ -800,6 +802,10 @@ describe('formatAgentTypeLabel', () => {
     expect(formatAgentTypeLabel('antigravity')).toBe('Antigravity')
   })
 
+  it("maps 'mimo' to 'MiMo'", () => {
+    expect(formatAgentTypeLabel('mimo')).toBe('MiMo')
+  })
+
   it("maps 'cursor' to 'Cursor'", () => {
     expect(formatAgentTypeLabel('cursor')).toBe('Cursor')
   })
@@ -834,6 +840,7 @@ describe('agentTypeToIconAgent', () => {
     expect(agentTypeToIconAgent('claude')).toBe('claude')
     expect(agentTypeToIconAgent('openclaude')).toBe('openclaude')
     expect(agentTypeToIconAgent('antigravity')).toBe('antigravity')
+    expect(agentTypeToIconAgent('mimo')).toBe('mimo')
     expect(agentTypeToIconAgent('command-code')).toBe('command-code')
   })
 

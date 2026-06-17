@@ -257,6 +257,13 @@ export const getAgentCatalog = createLocalizedCatalog((): AgentCatalogEntry[] =>
     cmd: 'openclaw',
     faviconDomain: 'openclaw.ai',
     homepageUrl: 'https://github.com/openclaw/openclaw'
+  },
+  {
+    id: 'mimo',
+    label: translate('auto.lib.agent.catalog.a16bf697d3', 'MiMo'),
+    cmd: 'mimo',
+    faviconDomain: 'mimo.xiaomi.com',
+    homepageUrl: 'https://github.com/XiaomiMiMo/MiMo-Code'
   }
 ])
 
