@@ -4,6 +4,8 @@
 // (ORCA_AGENT_HOOK_PORT / ORCA_AGENT_HOOK_TOKEN). So the bridge self-scopes:
 // no per-session config, just read env and call the loopback hook server.
 
+import { readFileSync } from 'fs'
+
 const HOOK_TOKEN_HEADER = 'x-orca-agent-hook-token'
 // Why: loopback calls to the same machine are sub-millisecond; a short ceiling
 // keeps a wedged main process from hanging the agent's tool call indefinitely.
@@ -36,12 +38,46 @@ export type SessionInfo = {
 // Resolves the inherited Orca session coordinates, or a clear "not in an Orca
 // session" error. Loud (returned to the agent), never silent — a missing pane
 // key or hook env means the tool was invoked outside an Orca session.
+// The agent-hooks server keeps ORCA_AGENT_HOOK_ENDPOINT — a small KEY=value file
+// — current across Orca restarts (new random port + rotated token each start),
+// which the static ORCA_AGENT_HOOK_PORT/TOKEN env vars captured at agent launch
+// do NOT track. Read the file first so a long-lived agent session keeps hitting
+// the live hook server instead of a dead port with a stale token.
+function readEndpointFile(env: NodeJS.ProcessEnv): { port?: string; token?: string } {
+  const path = env.ORCA_AGENT_HOOK_ENDPOINT?.trim()
+  if (!path) {
+    return {}
+  }
+  try {
+    const out: { port?: string; token?: string } = {}
+    for (const line of readFileSync(path, 'utf-8').split('\n')) {
+      const eq = line.indexOf('=')
+      if (eq === -1) {
+        continue
+      }
+      const key = line.slice(0, eq).trim()
+      const value = line.slice(eq + 1).trim()
+      if (key === 'ORCA_AGENT_HOOK_PORT') {
+        out.port = value
+      } else if (key === 'ORCA_AGENT_HOOK_TOKEN') {
+        out.token = value
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
 export function resolveSessionEnv(
   env: NodeJS.ProcessEnv = process.env
 ): { ok: true; env: OrcaSessionEnv } | { ok: false; error: string } {
   const paneKey = env.ORCA_PANE_KEY?.trim()
-  const hookPort = env.ORCA_AGENT_HOOK_PORT?.trim()
-  const hookToken = env.ORCA_AGENT_HOOK_TOKEN?.trim()
+  // Prefer the server-maintained endpoint file (current port+token); fall back
+  // to the static env vars when the file is absent/unreadable.
+  const live = readEndpointFile(env)
+  const hookPort = live.port || env.ORCA_AGENT_HOOK_PORT?.trim()
+  const hookToken = live.token || env.ORCA_AGENT_HOOK_TOKEN?.trim()
   if (!paneKey || !hookPort || !hookToken) {
     return {
       ok: false,
