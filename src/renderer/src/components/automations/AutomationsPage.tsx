@@ -457,6 +457,7 @@ export default function AutomationsPage(): React.JSX.Element {
     customSchedule: '',
     missedRunGraceMinutes: '720',
     scheduleWarning: null,
+    scheduleEnabled: true,
     webhookEnabled: false,
     webhookSecretMode: 'none',
     webhookSecret: '',
@@ -1139,6 +1140,7 @@ export default function AutomationsPage(): React.JSX.Element {
       customSchedule: '',
       missedRunGraceMinutes: '720',
       scheduleWarning: null,
+      scheduleEnabled: true,
       webhookEnabled: false,
       webhookSecretMode: 'none',
       webhookSecret: '',
@@ -1201,6 +1203,7 @@ export default function AutomationsPage(): React.JSX.Element {
         schedule || hasCustomSchedule
           ? null
           : 'This automation has an unsupported saved schedule. Pick a supported schedule before saving changes.',
+      scheduleEnabled: latest.scheduleEnabled !== false,
       webhookEnabled: latest.webhook?.enabled ?? false,
       webhookSecretMode: latest.webhook?.secretMode ?? 'none',
       webhookSecret: latest.webhook?.secret ?? '',
@@ -1251,6 +1254,7 @@ export default function AutomationsPage(): React.JSX.Element {
       scheduleWarning: hasCustomSchedule
         ? null
         : 'This Hermes automation has an unsupported saved schedule. Pick a supported schedule before saving changes.',
+      scheduleEnabled: true,
       webhookEnabled: false,
       webhookSecretMode: 'none',
       webhookSecret: '',
@@ -1507,6 +1511,7 @@ export default function AutomationsPage(): React.JSX.Element {
         reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession,
         timezone,
         missedRunGraceMinutes,
+        scheduleEnabled: draft.scheduleEnabled,
         ...(webhookConfig ? { webhook: webhookConfig } : {})
       }
       if (!currentAutomation || currentAutomation.rrule !== rrule) {
@@ -1537,6 +1542,7 @@ export default function AutomationsPage(): React.JSX.Element {
             rrule,
             dtstart: now,
             missedRunGraceMinutes,
+            scheduleEnabled: draft.scheduleEnabled,
             ...(webhookConfig ? { webhook: webhookConfig } : {})
           })
       if (!editingAutomationId) {

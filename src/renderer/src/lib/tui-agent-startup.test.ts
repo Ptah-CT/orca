@@ -151,6 +151,22 @@ describe('buildAgentStartupPlan', () => {
     })
   })
 
+  it('launches MiMo first and injects the prompt after startup', () => {
+    expect(
+      buildAgentStartupPlan({
+        agent: 'mimo',
+        prompt: 'Trace the failing test',
+        cmdOverrides: {},
+        platform: 'linux'
+      })
+    ).toEqual({
+      agent: 'mimo',
+      launchCommand: 'mimo',
+      expectedProcess: 'mimo',
+      followupPrompt: 'Trace the failing test'
+    })
+  })
+
   it('launches Devin first and injects the prompt after startup', () => {
     expect(
       buildAgentStartupPlan({
