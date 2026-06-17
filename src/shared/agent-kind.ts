@@ -45,7 +45,8 @@ const TUI_AGENT_KIND_BY_AGENT = {
   openclaw: 'openclaw',
   copilot: 'copilot',
   grok: 'grok',
-  devin: 'devin'
+  devin: 'devin',
+  mimo: 'mimo'
 } satisfies Record<TuiAgent, ConcreteAgentKind>
 
 // Why: `satisfies Record<TuiAgent, …>` makes the lookup exhaustive at compile

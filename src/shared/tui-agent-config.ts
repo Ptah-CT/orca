@@ -312,6 +312,15 @@ export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = {
     // launches the REPL first, then pastes via bracketed paste so the
     // user can review before submitting — same as aider, goose, amp, etc.
     promptInjectionMode: 'stdin-after-start'
+  },
+  mimo: {
+    detectCmd: 'mimo',
+    launchCmd: 'mimo',
+    expectedProcess: 'mimo',
+    // Why: MiMoCode launches an interactive TUI and its CLI does not document
+    // a prompt flag, so launch first and paste the draft after the composer is
+    // ready — same conservative path as grok, hermes, and the other TUIs.
+    promptInjectionMode: 'stdin-after-start'
   }
 }
 
