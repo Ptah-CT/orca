@@ -62,6 +62,19 @@ describe('session-handle-registry', () => {
     expect(paneKeyForHandle('zzzz')).toBeNull()
   })
 
+  it('treats Object.prototype member names as ordinary unknown handles', () => {
+    // Without a null-proto map, byHandle['toString'] would read the inherited
+    // function (truthy) and paneKeyForHandle would return it instead of null.
+    expect(paneKeyForHandle('toString')).toBeNull()
+    expect(paneKeyForHandle('constructor')).toBeNull()
+  })
+
+  it('mints a clean handle for a label that spells a prototype member', () => {
+    const handle = registerSessionHandle('tab-proto:leaf', 'constructor')
+    expect(handle).toBe('constructor')
+    expect(paneKeyForHandle('constructor')).toBe('tab-proto:leaf')
+  })
+
   describe('registerSessionHandle', () => {
     it('mints a speaking handle from a label and resolves it back', () => {
       const paneKey = 'tab-a:leaf-a'

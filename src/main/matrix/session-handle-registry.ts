@@ -30,8 +30,16 @@ function registryPath(): string {
   return join(getOrcaDir(), 'matrix-handles.json')
 }
 
+// Null-prototype map so a handle that happens to spell an Object.prototype member
+// (`constructor`, `toString`, `valueOf`, …) can't read an inherited value:
+// `map[handle]` is then strictly own-key-or-undefined. Also hardens lookups
+// against prototype pollution from a tampered registry file.
+function asNullProtoMap(source: Record<string, string>): Record<string, string> {
+  return Object.assign(Object.create(null) as Record<string, string>, source)
+}
+
 function emptyRegistry(): RegistryFile {
-  return { byPaneKey: {}, byHandle: {} }
+  return { byPaneKey: asNullProtoMap({}), byHandle: asNullProtoMap({}) }
 }
 
 function loadRegistry(): RegistryFile {
@@ -48,7 +56,10 @@ function loadRegistry(): RegistryFile {
       typeof (parsed as RegistryFile).byPaneKey === 'object' &&
       typeof (parsed as RegistryFile).byHandle === 'object'
     ) {
-      return parsed as RegistryFile
+      const file = parsed as RegistryFile
+      // Re-key onto null-prototype maps so inherited Object members never leak
+      // into handle/pane-key lookups (see asNullProtoMap).
+      return { byPaneKey: asNullProtoMap(file.byPaneKey), byHandle: asNullProtoMap(file.byHandle) }
     }
   } catch {
     // A corrupt registry is non-fatal: fall back to empty and re-mint handles.
