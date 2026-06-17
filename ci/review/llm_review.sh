@@ -254,11 +254,13 @@ run_agy() {
   fi
 }
 
-# ENGINE is already validated up front, so these three arms are total.
+# ENGINE-Wert ist oben schon validiert; der `*)`-Arm bleibt als Fail-Loud-Schutz,
+# falls die obige Liste je eine Engine bekommt, die hier im Dispatch vergessen wird.
 case "${ENGINE}" in
   claude)   run_claude ;;
   opencode) run_opencode ;;
   agy)      run_agy ;;
+  *) die "Engine '${ENGINE}' oben validiert, aber im Dispatch nicht behandelt — Bug." ;;
 esac
 
 # ── 5. Extract the findings JSON (fail-loud if none) ────────────────────────
