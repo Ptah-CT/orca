@@ -2,13 +2,18 @@
  * markdown output files with SQLite session transcripts from separate stores. */
 import { existsSync } from 'fs'
 import { open, readdir, readFile, realpath, stat } from 'fs/promises'
-import { homedir } from 'os'
 import { isAbsolute, join, relative, resolve, sep } from 'path'
 import Database from '../sqlite/sync-database'
+import { getActiveHermesHome } from '../hermes/active-home'
 
-const HERMES_HOME = process.env.HERMES_HOME?.trim() || join(homedir(), '.hermes')
-const HERMES_OUTPUT_DIR = join(HERMES_HOME, 'cron', 'output')
-const HERMES_STATE_DB = join(HERMES_HOME, 'state.db')
+// Why: resolve at call time so the active Hermes instance (settings) retargets
+// run-history discovery without re-importing this module.
+function getHermesOutputDir(): string {
+  return join(getActiveHermesHome(), 'cron', 'output')
+}
+function getHermesStateDb(): string {
+  return join(getActiveHermesHome(), 'state.db')
+}
 const EXTERNAL_JOB_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
 const HERMES_OUTPUT_FILE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})\.md$/
 const HERMES_RUN_KEY_PATTERN = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})$/
@@ -157,7 +162,7 @@ async function readReferencedLogFile(content: string): Promise<{
     return null
   }
   try {
-    const homeRealPath = await realpath(HERMES_HOME)
+    const homeRealPath = await realpath(getActiveHermesHome())
     const logRealPath = await realpath(logPath)
     const relativeToHermesHome = relative(resolve(homeRealPath), resolve(logRealPath))
     // Why: the output body can contain agent-authored text, so only hydrate
@@ -528,7 +533,7 @@ function getRawRunTime(run: unknown): number {
 }
 
 async function readHermesOutputFileRunRefs(jobId: string): Promise<HermesOutputRunRef[]> {
-  const outputDir = join(HERMES_OUTPUT_DIR, jobId)
+  const outputDir = join(getHermesOutputDir(), jobId)
   if (!existsSync(outputDir)) {
     return []
   }
@@ -577,11 +582,12 @@ async function readHermesOutputFileRun(ref: HermesOutputRunRef): Promise<unknown
 }
 
 function readHermesSessionDbRunRefs(jobId: string): HermesSessionRunRef[] {
-  if (!existsSync(HERMES_STATE_DB)) {
+  const stateDb = getHermesStateDb()
+  if (!existsSync(stateDb)) {
     return []
   }
   try {
-    const db = new Database(HERMES_STATE_DB, { readonly: true, fileMustExist: true })
+    const db = new Database(stateDb, { readonly: true, fileMustExist: true })
     try {
       const pattern = `cron\\_${escapeSqlLike(jobId)}\\_%`
       const rows = db
@@ -611,11 +617,12 @@ function readHermesSessionDbRunRefs(jobId: string): HermesSessionRunRef[] {
 }
 
 function readHermesSessionDbRunById(jobId: string, runId: string): unknown | null {
-  if (!existsSync(HERMES_STATE_DB)) {
+  const stateDb = getHermesStateDb()
+  if (!existsSync(stateDb)) {
     return null
   }
   try {
-    const db = new Database(HERMES_STATE_DB, { readonly: true, fileMustExist: true })
+    const db = new Database(stateDb, { readonly: true, fileMustExist: true })
     try {
       const row = db
         .prepare(
@@ -657,7 +664,7 @@ function readHermesSessionDbRunById(jobId: string, runId: string): unknown | nul
         output_preview: summaryParts.join(' · ') || null,
         output_content: formatSessionMessages(messages),
         error: null,
-        output_path: HERMES_STATE_DB
+        output_path: stateDb
       }
     } finally {
       db.close()

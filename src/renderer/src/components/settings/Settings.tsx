@@ -41,6 +41,7 @@ import { IntegrationsPane } from './IntegrationsPane'
 import { TasksPane } from './TasksPane'
 import { QuickCommandsPane } from './QuickCommandsPane'
 import { DevRulesPane } from './DevRulesPane'
+import { HermesInstancesPane } from './HermesInstancesPane'
 import { DeveloperPermissionsPane } from './DeveloperPermissionsPane'
 import { ComputerUsePane } from './ComputerUsePane'
 import { MobileSettingsPane } from './MobileSettingsPane'
@@ -1250,6 +1251,23 @@ function Settings(): React.JSX.Element {
                 >
                   {isSectionMounted('dev-rules') ? (
                     <DevRulesPane settings={settings} updateSettings={updateSettings} />
+                  ) : null}
+                </SettingsSection>
+
+                <SettingsSection
+                  id="hermes-instances"
+                  title={translate(
+                    'auto.components.settings.Settings.hermesInstancesTitle',
+                    'Hermes Instances'
+                  )}
+                  description={translate(
+                    'auto.components.settings.Settings.hermesInstancesDescription',
+                    'Define Hermes instances by name and home path, and pick the active one Orca’s status hook, session scanner, and automations operate against.'
+                  )}
+                  searchEntries={getSectionSearchEntries('hermes-instances')}
+                >
+                  {isSectionMounted('hermes-instances') ? (
+                    <HermesInstancesPane settings={settings} updateSettings={updateSettings} />
                   ) : null}
                 </SettingsSection>
 

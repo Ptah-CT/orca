@@ -121,6 +121,10 @@ import {
 } from '../shared/cross-platform-path'
 import { normalizeTerminalQuickCommands } from '../shared/terminal-quick-commands'
 import { normalizeDevRules } from '../shared/dev-rules'
+import {
+  normalizeActiveHermesInstanceId,
+  normalizeHermesInstances
+} from '../shared/hermes-instance'
 import { normalizeTaskProviderSettings } from '../shared/task-providers'
 import { normalizeAutoRenameBranchFromWorkDefaultOn } from '../shared/auto-rename-branch-from-work-settings'
 import { normalizeOpenInApplications } from '../shared/open-in-applications'
@@ -2640,6 +2644,11 @@ export class Store {
               parsed.settings?.terminalQuickCommands
             ),
             devRules: normalizeDevRules(parsed.settings?.devRules),
+            hermesInstances: normalizeHermesInstances(parsed.settings?.hermesInstances),
+            activeHermesInstanceId: normalizeActiveHermesInstanceId(
+              parsed.settings?.activeHermesInstanceId,
+              normalizeHermesInstances(parsed.settings?.hermesInstances)
+            ),
             terminalCustomThemes: normalizeTerminalCustomThemes(
               parsed.settings?.terminalCustomThemes
             ),
@@ -4448,6 +4457,24 @@ export class Store {
     }
     if ('devRules' in updates) {
       sanitizedUpdates.devRules = normalizeDevRules(updates.devRules)
+    }
+    if ('hermesInstances' in updates) {
+      sanitizedUpdates.hermesInstances = normalizeHermesInstances(updates.hermesInstances)
+    }
+    if ('hermesInstances' in updates || 'activeHermesInstanceId' in updates) {
+      // Why: the active id must validate against whichever instance list ends
+      // up persisted — the incoming one if present, otherwise the current one —
+      // so deleting an instance or sending a stale id never pins a missing home.
+      const effectiveInstances =
+        sanitizedUpdates.hermesInstances ?? this.getSettings().hermesInstances ?? []
+      const rawActiveId =
+        'activeHermesInstanceId' in updates
+          ? updates.activeHermesInstanceId
+          : this.getSettings().activeHermesInstanceId
+      sanitizedUpdates.activeHermesInstanceId = normalizeActiveHermesInstanceId(
+        rawActiveId,
+        effectiveInstances
+      )
     }
     if ('terminalCustomThemes' in updates) {
       sanitizedUpdates.terminalCustomThemes = normalizeTerminalCustomThemes(

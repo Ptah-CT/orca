@@ -18,6 +18,7 @@ export type SettingsNavTarget =
   | 'terminal'
   | 'quick-commands'
   | 'dev-rules'
+  | 'hermes-instances'
   | 'notifications'
   | 'computer-use'
   | 'developer-permissions'
