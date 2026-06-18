@@ -127,25 +127,20 @@ export class ExternalAutomationsHandler {
    *  with the PATH-augmented relay env. */
   private async runProviderCommand(command: string, args: string[]): Promise<void> {
     if (process.platform === 'win32') {
-      // Why (issue #14): npm-installed Hermes/OpenClaw CLIs are `.cmd`/`.bat`
-      // shims, and modern Node refuses to execFile those without a shell. Our
-      // detection (where.exe) does resolve them, so run through the shell to
-      // keep execution consistent. `shell: true` interpolates the command into a
-      // cmd.exe line, so harden against injection: a `"` can't occur in a
-      // Windows path and would break out of the quoting, so reject it (fail
-      // fast); then ALWAYS double-quote so any `& | < > ^` in the path stay
-      // inert even when the path has no whitespace. Args are trusted (fixed cron
-      // verb + EXTERNAL_JOB_ID_PATTERN job id). The POSIX branch passes the
-      // command as a positional `$0`, so it needs no such quoting.
-      if (/["\r\n]/.test(command)) {
-        throw new Error('Invalid provider command path: contains illegal characters.')
-      }
-      await execFileAsync(`"${command}"`, args, {
+      // Why (issue #14): run the resolved binary directly, WITHOUT a shell, so
+      // Node applies standard Windows argument quoting. create/update pass
+      // free-text cron fields (prompt/name/schedule/workdir) as args, and
+      // `shell: true` does NOT escape args (a documented Node injection vector),
+      // so it must not be used here. The augmented env supplies the same PATH
+      // detection uses. Trade-off: `.cmd`/`.bat` shims are not execFile-able on
+      // modern Node — point the instance cliPath at a native executable on
+      // Windows. (POSIX passes the command/args as positional params to a fixed
+      // `exec "$0" "$@"`, so it is injection-safe even with a login shell.)
+      await execFileAsync(command, args, {
         encoding: 'utf-8',
         env: buildRelayCommandEnv(),
         timeout: 30_000,
-        windowsHide: true,
-        shell: true
+        windowsHide: true
       })
       return
     }

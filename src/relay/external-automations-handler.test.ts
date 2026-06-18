@@ -122,9 +122,10 @@ describe('ExternalAutomationsHandler', () => {
     expect(result.hermesAvailable).toBe(false)
   })
 
-  it('execs the command directly with the augmented env on Windows (issue #14)', async () => {
-    // Windows OpenSSH hosts have no /bin/sh, so runProviderCommand must not wrap
-    // the command in a login shell there.
+  it('execs the binary directly without a shell on Windows (issue #14)', async () => {
+    // Windows OpenSSH hosts have no /bin/sh; runProviderCommand must not wrap the
+    // command in a login shell, and must not use `shell: true` (which would
+    // leave free-text create/update args unescaped — an injection vector).
     const originalPlatform = process.platform
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     try {
@@ -137,64 +138,24 @@ describe('ExternalAutomationsHandler', () => {
         command: 'C:\\hermes\\hermes.exe'
       })
 
+      const [, , options] = execFileMock.mock.calls[0] as [
+        string,
+        string[],
+        Record<string, unknown>
+      ]
       expect(execFileMock).toHaveBeenCalledWith(
-        '"C:\\hermes\\hermes.exe"',
+        'C:\\hermes\\hermes.exe',
         ['cron', 'run', 'job-1'],
         expect.objectContaining({
           encoding: 'utf-8',
           timeout: 30_000,
           windowsHide: true,
-          shell: true,
           env: expect.any(Object)
         }),
         expect.any(Function)
       )
-    } finally {
-      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
-    }
-  })
-
-  it('always quotes the Windows command so path metacharacters stay inert (issue #14)', async () => {
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    try {
-      const { requestHandlers } = createHandlerHarness()
-
-      // No whitespace but contains `&`/`(`: must still be quoted so cmd.exe does
-      // not treat `&` as a command separator.
-      await requestHandlers.get('externalAutomations.act')?.({
-        provider: 'hermes',
-        action: 'run',
-        jobId: 'job-1',
-        command: 'C:\\Tom&Jerry(x86)\\hermes.cmd'
-      })
-
-      expect(execFileMock).toHaveBeenCalledWith(
-        '"C:\\Tom&Jerry(x86)\\hermes.cmd"',
-        ['cron', 'run', 'job-1'],
-        expect.objectContaining({ shell: true, windowsHide: true }),
-        expect.any(Function)
-      )
-    } finally {
-      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
-    }
-  })
-
-  it('rejects a Windows command path containing a quote-breakout char (issue #14)', async () => {
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    try {
-      const { requestHandlers } = createHandlerHarness()
-
-      await expect(
-        requestHandlers.get('externalAutomations.act')?.({
-          provider: 'hermes',
-          action: 'run',
-          jobId: 'job-1',
-          command: 'C:\\hermes\\h.cmd" & calc'
-        })
-      ).rejects.toThrow(/illegal characters/i)
-      expect(execFileMock).not.toHaveBeenCalled()
+      // No shell wrapping: Node applies standard Windows arg quoting itself.
+      expect(options.shell).toBeUndefined()
     } finally {
       Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
     }
