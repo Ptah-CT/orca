@@ -194,6 +194,7 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
     gitlabAutoStartEnabled: false,
     gitlabAutoStartAssignee: '',
     gitlabAutoStartIntervalSeconds: 60,
+    orchestratorWorkingDir: null,
     matrixEnabled: false,
     matrixHomeserver: '',
     matrixUserId: '',

@@ -141,6 +141,7 @@ import {
 import { parsePtySessionId } from '../../shared/pty-session-id-format'
 import { clampLinearIssueListLimit } from '../../shared/linear-issue-read-limits'
 import { isFolderRepo } from '../../shared/repo-kind'
+import { ORCHESTRATOR_FOLDER_REPO_NAME } from '../../shared/automation-orchestrator'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../shared/workspace-statuses'
 import { buildSetupRunnerCommand } from '../../shared/setup-runner-command'
 import { TASK_PROVIDERS } from '../../shared/task-providers'
@@ -2240,6 +2241,12 @@ export class OrcaRuntimeService {
     workspaceMode: AutomationWorkspaceMode
     workspaceId?: string | null
   }> {
+    // Why (issue #15): orchestrator automations keep project + branch empty; the
+    // working directory is resolved at dispatch time, so no repo/workspace is
+    // required or accepted here.
+    if (input.workspaceMode === 'orchestrator') {
+      return { projectId: '', workspaceMode: 'orchestrator', workspaceId: null }
+    }
     const hasRepo = input.repo !== undefined
     const hasWorkspace = input.workspace !== undefined
     if (
@@ -7694,6 +7701,27 @@ export class OrcaRuntimeService {
     this.invalidateResolvedWorktreeCache()
     this.notifyReposChanged()
     return this.store.getRepo(repo.id) ?? repo
+  }
+
+  /** Ensure the managed folder repo that hosts orchestrator automation runs
+   *  exists over `workingDir` (issue #15). Creates the directory if missing and
+   *  registers it as a `folder` repo idempotently, so an orchestrator automation
+   *  can run without the user picking a project. Returns the folder repo. */
+  async ensureOrchestratorFolderRepo(workingDir: string): Promise<Repo> {
+    if (!this.store) {
+      throw new Error('runtime_unavailable')
+    }
+    if (!isAbsolute(workingDir)) {
+      throw new Error('Orchestrator working directory must be an absolute path')
+    }
+    // Why: a fresh install/host has no orchestrator dir yet; create it so the
+    // first orchestrator run works without manual setup.
+    await mkdir(workingDir, { recursive: true })
+    const repo = await this.addRepo(workingDir, 'folder')
+    if (repo.displayName === ORCHESTRATOR_FOLDER_REPO_NAME) {
+      return repo
+    }
+    return this.store.updateRepo(repo.id, { displayName: ORCHESTRATOR_FOLDER_REPO_NAME }) ?? repo
   }
 
   async createRepo(

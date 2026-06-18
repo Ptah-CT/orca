@@ -21,7 +21,7 @@ const TuiAgent = requiredString('Missing provider').refine(isTuiAgent, {
   message: 'Unknown provider'
 })
 
-const AutomationWorkspaceMode = z.enum(['existing', 'new_per_run']).optional()
+const AutomationWorkspaceMode = z.enum(['existing', 'new_per_run', 'orchestrator']).optional()
 const ExecutionHostId = requiredString('Missing host id').transform((value, ctx) => {
   const hostId = normalizeExecutionHostId(value)
   if (!hostId) {

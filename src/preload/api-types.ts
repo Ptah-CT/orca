@@ -2652,6 +2652,7 @@ export type PreloadApi = {
     deleteTemplate: (args: { id: string }) => Promise<void>
     getWebhookEndpoint: () => Promise<WebhookServerEndpoint | null>
     generateWebhookSecret: () => Promise<string>
+    ensureOrchestratorRepo: () => Promise<{ repoId: string }>
     onDispatchRequested: (callback: (request: AutomationDispatchRequest) => void) => () => void
   }
   wsl: {

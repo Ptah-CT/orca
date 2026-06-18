@@ -1,7 +1,12 @@
 import type { TuiAgent } from './types'
 import type { TaskSourceContext, WorkspaceRunContext } from './task-source-context'
 
-export type AutomationWorkspaceMode = 'existing' | 'new_per_run'
+/** 'existing' runs in a pre-selected workspace, 'new_per_run' creates a fresh
+ *  git worktree per run, and 'orchestrator' (issue #15) keeps project + branch
+ *  empty and runs the agent in a managed folder workspace over the configured
+ *  orchestrator working directory; the agent resolves/creates real worktrees
+ *  itself at runtime. */
+export type AutomationWorkspaceMode = 'existing' | 'new_per_run' | 'orchestrator'
 export type AutomationExecutionTargetType = 'local' | 'ssh'
 export type AutomationSchedulerOwner = 'local_host_service' | 'ssh_bridge' | 'remote_host_service'
 export type AutomationMissedRunPolicy = 'run_once_within_grace'

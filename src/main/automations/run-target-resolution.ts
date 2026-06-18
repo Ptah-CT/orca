@@ -1,12 +1,17 @@
 import type { Store } from '../persistence'
 import type { Automation } from '../../shared/automations-types'
 import { getAutomationLegacyRepoId } from '../../shared/automation-run-identity'
+import {
+  isOrchestratorAutomation,
+  resolveOrchestratorWorkingDir
+} from '../../shared/automation-orchestrator'
 import { getRepoExecutionHostId, parseExecutionHostId } from '../../shared/execution-host'
 import type { ProjectHostSetup, Repo } from '../../shared/types'
 import { splitWorktreeIdForFilesystem } from '../../shared/worktree-id'
 
 export type AutomationRunTargetResult =
   | { ok: true; cwd: string; repo: Repo; setup?: ProjectHostSetup }
+  | { ok: true; orchestrator: true; cwd: string }
   | { ok: false; error: string }
 
 type AutomationRunTargetOptions = {
@@ -28,6 +33,20 @@ export function resolveAutomationRunTarget(
   automation: Automation,
   options: AutomationRunTargetOptions = {}
 ): AutomationRunTargetResult {
+  // Why (issue #15): orchestrator automations keep project + branch empty. Their
+  // run target is the configured orchestrator working directory; the managed
+  // folder repo over it is provisioned at dispatch time, not here.
+  if (isOrchestratorAutomation(automation)) {
+    const settings = store.getSettings()
+    return {
+      ok: true,
+      orchestrator: true,
+      cwd: resolveOrchestratorWorkingDir({
+        orchestratorWorkingDir: settings.orchestratorWorkingDir,
+        workspaceDir: settings.workspaceDir
+      })
+    }
+  }
   const context = automation.runContext ?? null
   if (!context) {
     const repo = store.getRepo(getAutomationLegacyRepoId(automation))

@@ -7962,7 +7962,12 @@
           "autostart_assignee_ph": "orca",
           "autostart_interval": "Check interval",
           "autostart_interval_desc": "How often Orca polls GitLab for newly-assigned issues.",
-          "autostart_interval_suffix": "seconds"
+          "autostart_interval_suffix": "seconds",
+          "orchestrator_title": "Orchestrator working directory",
+          "orchestrator_desc": "Where project-less orchestrator automations run their agent. Leave empty to use a managed folder under your workspace directory.",
+          "orchestrator_dir_label": "Working directory",
+          "orchestrator_dir_desc": "Absolute path. Created automatically on first run if it does not exist.",
+          "orchestrator_dir_ph": "Default: <workspace>/.orca-orchestrator"
         },
         "DevRulesList": {
           "scopeGlobal": "Global",
@@ -11140,7 +11145,8 @@
           "42677009ba": "Add a secret for token or HMAC verification, or choose No verification.",
           "templateDeleteFailed": "Could not delete the template.",
           "templateSaved": "Template saved.",
-          "templateSaveFailed": "Could not save the template."
+          "templateSaveFailed": "Could not save the template.",
+          "orchestrator_location": "Orchestrator (no fixed project)"
         },
         "CreateFromPicker": {
           "f061f49e3f": "搜索 repo 分支...",

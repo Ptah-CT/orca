@@ -2118,15 +2118,20 @@ export default function AutomationsPage(): React.JSX.Element {
             <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
               <div className="break-all font-medium text-foreground">{deleteTarget.name}</div>
               <div className="mt-1 text-muted-foreground">
-                {deleteTarget.workspaceMode === 'new_per_run'
+                {deleteTarget.workspaceMode === 'orchestrator'
                   ? translate(
-                      'auto.components.automations.AutomationsPage.cd8397cc32',
-                      'New workspace each run'
+                      'auto.components.automations.AutomationsPage.orchestrator_location',
+                      'Orchestrator (no fixed project)'
                     )
-                  : translate(
-                      'auto.components.automations.AutomationsPage.36f71740a7',
-                      'Selected workspace'
-                    )}
+                  : deleteTarget.workspaceMode === 'new_per_run'
+                    ? translate(
+                        'auto.components.automations.AutomationsPage.cd8397cc32',
+                        'New workspace each run'
+                      )
+                    : translate(
+                        'auto.components.automations.AutomationsPage.36f71740a7',
+                        'Selected workspace'
+                      )}
               </div>
             </div>
           ) : null}
@@ -2273,9 +2278,11 @@ export default function AutomationsPage(): React.JSX.Element {
                 sourceHostAvailability: automationSourceHostAvailabilityById.get(automation.id)
               })
               const workspaceLabel =
-                automation.workspaceMode === 'new_per_run'
-                  ? `Create from ${automation.baseBranch ?? automationRepo?.worktreeBaseRef ?? 'project default'}`
-                  : (automationWorktree?.displayName ?? 'Missing workspace')
+                automation.workspaceMode === 'orchestrator'
+                  ? 'Orchestrator'
+                  : automation.workspaceMode === 'new_per_run'
+                    ? `Create from ${automation.baseBranch ?? automationRepo?.worktreeBaseRef ?? 'project default'}`
+                    : (automationWorktree?.displayName ?? 'Missing workspace')
               const usageSummary = summarizeAutomationRunUsage(
                 runs.filter((run) => run.automationId === automation.id)
               )
@@ -2748,12 +2755,18 @@ export default function AutomationsPage(): React.JSX.Element {
                 <AutomationDetail
                   automation={selected}
                   runs={selectedRuns}
-                  projectName={selectedRepo?.displayName ?? 'Unknown project'}
+                  projectName={
+                    selected?.workspaceMode === 'orchestrator'
+                      ? 'Orchestrator'
+                      : (selectedRepo?.displayName ?? 'Unknown project')
+                  }
                   projectDefaultBaseRef={selectedRepo?.worktreeBaseRef ?? null}
                   workspaceName={
-                    selected?.workspaceMode === 'new_per_run'
-                      ? 'New workspace each run'
-                      : (selectedWorktree?.displayName ?? 'Missing workspace')
+                    selected?.workspaceMode === 'orchestrator'
+                      ? 'Managed folder workspace'
+                      : selected?.workspaceMode === 'new_per_run'
+                        ? 'New workspace each run'
+                        : (selectedWorktree?.displayName ?? 'Missing workspace')
                   }
                   hostLabelById={hostLabelById}
                   runNowAvailability={selectedRunNowAvailability}
