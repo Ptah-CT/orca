@@ -8,6 +8,8 @@ import { homedir } from 'os'
 import { isAbsolute, join, relative, resolve, sep } from 'path'
 import { promisify } from 'util'
 import type { RelayDispatcher } from './dispatcher'
+import { buildCommandLookupSpec, hasAbsoluteCommandPath } from './preflight-handler'
+import { buildRelayCommandEnv } from './relay-command-env'
 
 const execFileAsync = promisify(execFile)
 const requireOptional = createRequire(__filename)
@@ -100,16 +102,44 @@ export class ExternalAutomationsHandler {
   }
 
   private async isCommandAvailable(command: string): Promise<boolean> {
-    const finder = process.platform === 'win32' ? 'where' : 'which'
+    // Why (issue #14): SSH exec channels give the relay a minimal PATH without
+    // .profile/.zprofile sourced, so a bare `which` misses Hermes installed via
+    // brew/nvm/cargo/pipx/~/.local/bin even though the user's PTY sessions see
+    // it. Mirror the preflight login-shell probe so detection matches what the
+    // terminals — and runProviderCommand below — actually resolve.
     try {
-      await execFileAsync(finder, [command], {
+      const spec = buildCommandLookupSpec(command, process.platform)
+      const { stdout } = await execFileAsync(spec.file, spec.args, {
         encoding: 'utf-8',
-        timeout: 5000
+        env: buildRelayCommandEnv(),
+        timeout: 5000,
+        ...(spec.windowsHide ? { windowsHide: true } : {})
       })
-      return true
+      return hasAbsoluteCommandPath(stdout, process.platform)
     } catch {
       return false
     }
+  }
+
+  /** Run a provider CLI command resolving against the user's full PATH (issue
+   *  #14). POSIX hosts run through a login shell so PATH matches detection and
+   *  the PTY sessions; Windows OpenSSH hosts have no /bin/sh, so exec directly
+   *  with the PATH-augmented relay env. */
+  private async runProviderCommand(command: string, args: string[]): Promise<void> {
+    if (process.platform === 'win32') {
+      await execFileAsync(command, args, {
+        encoding: 'utf-8',
+        env: buildRelayCommandEnv(),
+        timeout: 30_000,
+        windowsHide: true
+      })
+      return
+    }
+    await execFileAsync('/bin/sh', ['-lc', 'exec "$0" "$@"', command, ...args], {
+      encoding: 'utf-8',
+      env: buildRelayCommandEnv(),
+      timeout: 30_000
+    })
   }
 
   private async readJobs(provider: ExternalProvider): Promise<unknown[]> {
@@ -903,10 +933,7 @@ export class ExternalAutomationsHandler {
   }
 
   private async runHermesCronCommand(command: string, args: string[]): Promise<void> {
-    await execFileAsync(command, args, {
-      encoding: 'utf-8',
-      timeout: 30_000
-    })
+    await this.runProviderCommand(command, args)
   }
 
   private async createJob(params: Record<string, unknown> = {}): Promise<{ ok: true }> {
@@ -966,14 +993,11 @@ export class ExternalAutomationsHandler {
     }
     const cronAction =
       provider === 'hermes' ? this.hermesCommand(action) : this.openClawCommand(action)
-    await execFileAsync(
-      this.resolveProviderCommand(provider, params),
-      ['cron', cronAction, jobId],
-      {
-        encoding: 'utf-8',
-        timeout: 30_000
-      }
-    )
+    await this.runProviderCommand(this.resolveProviderCommand(provider, params), [
+      'cron',
+      cronAction,
+      jobId
+    ])
     if (provider === 'hermes') {
       this.clearHermesRunCountCache(jobId)
     }

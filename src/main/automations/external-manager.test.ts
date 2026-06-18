@@ -197,6 +197,48 @@ describe('listExternalAutomationManagers', () => {
       target: { type: 'ssh', connectionId: 'devbox' }
     })
   })
+
+  it('suppresses the generic remote Hermes manager when an instance covers that target (issue #14)', async () => {
+    const request = vi.fn().mockResolvedValue({ jobs: [], hermesAvailable: true })
+    vi.mocked(getActiveMultiplexer).mockReturnValue({
+      isDisposed: () => false,
+      request
+    } as unknown as ReturnType<typeof getActiveMultiplexer>)
+
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [{ id: 'devbox', label: 'Dev box', host: 'h', port: 22, username: 'u' }],
+      getSettings: () => ({
+        hermesInstances: [{ id: 'work', name: 'Work bot', home: '', connectionId: 'devbox' }]
+      })
+    } as unknown as Store)
+
+    // The named per-instance source remains; the generic `hermes:ssh:devbox`
+    // duplicate that probes bare `hermes` is gone. OpenClaw still shows.
+    expect(managers.some((manager) => manager.id === 'hermes:instance:work')).toBe(true)
+    expect(managers.some((manager) => manager.id === 'hermes:ssh:devbox')).toBe(false)
+    expect(managers.some((manager) => manager.id === 'openclaw:ssh:devbox')).toBe(true)
+  })
+
+  it('keeps the generic remote Hermes manager for targets without an instance (issue #14)', async () => {
+    const request = vi.fn().mockResolvedValue({ jobs: [], hermesAvailable: true })
+    vi.mocked(getActiveMultiplexer).mockReturnValue({
+      isDisposed: () => false,
+      request
+    } as unknown as ReturnType<typeof getActiveMultiplexer>)
+
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [
+        { id: 'devbox', label: 'Dev box', host: 'h', port: 22, username: 'u' },
+        { id: 'other', label: 'Other', host: 'h2', port: 22, username: 'u' }
+      ],
+      getSettings: () => ({
+        hermesInstances: [{ id: 'work', name: 'Work bot', home: '', connectionId: 'devbox' }]
+      })
+    } as unknown as Store)
+
+    expect(managers.some((manager) => manager.id === 'hermes:ssh:devbox')).toBe(false)
+    expect(managers.some((manager) => manager.id === 'hermes:ssh:other')).toBe(true)
+  })
 })
 
 describe('mapHermesJobs', () => {
