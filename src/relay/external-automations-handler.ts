@@ -130,11 +130,17 @@ export class ExternalAutomationsHandler {
       // Why (issue #14): npm-installed Hermes/OpenClaw CLIs are `.cmd`/`.bat`
       // shims, and modern Node refuses to execFile those without a shell. Our
       // detection (where.exe) does resolve them, so run through the shell to
-      // keep execution consistent. Args are trusted/validated (fixed cron verb +
-      // EXTERNAL_JOB_ID_PATTERN job id); quote the operator-set command path
-      // when it contains whitespace so cmd.exe treats it as one token.
-      const shellCommand = /\s/.test(command) ? `"${command}"` : command
-      await execFileAsync(shellCommand, args, {
+      // keep execution consistent. `shell: true` interpolates the command into a
+      // cmd.exe line, so harden against injection: a `"` can't occur in a
+      // Windows path and would break out of the quoting, so reject it (fail
+      // fast); then ALWAYS double-quote so any `& | < > ^` in the path stay
+      // inert even when the path has no whitespace. Args are trusted (fixed cron
+      // verb + EXTERNAL_JOB_ID_PATTERN job id). The POSIX branch passes the
+      // command as a positional `$0`, so it needs no such quoting.
+      if (/["\r\n]/.test(command)) {
+        throw new Error('Invalid provider command path: contains illegal characters.')
+      }
+      await execFileAsync(`"${command}"`, args, {
         encoding: 'utf-8',
         env: buildRelayCommandEnv(),
         timeout: 30_000,

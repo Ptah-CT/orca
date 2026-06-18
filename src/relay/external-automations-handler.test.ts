@@ -138,7 +138,7 @@ describe('ExternalAutomationsHandler', () => {
       })
 
       expect(execFileMock).toHaveBeenCalledWith(
-        'C:\\hermes\\hermes.exe',
+        '"C:\\hermes\\hermes.exe"',
         ['cron', 'run', 'job-1'],
         expect.objectContaining({
           encoding: 'utf-8',
@@ -154,25 +154,47 @@ describe('ExternalAutomationsHandler', () => {
     }
   })
 
-  it('quotes a whitespace command path for the Windows shell (issue #14)', async () => {
+  it('always quotes the Windows command so path metacharacters stay inert (issue #14)', async () => {
     const originalPlatform = process.platform
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     try {
       const { requestHandlers } = createHandlerHarness()
 
+      // No whitespace but contains `&`/`(`: must still be quoted so cmd.exe does
+      // not treat `&` as a command separator.
       await requestHandlers.get('externalAutomations.act')?.({
         provider: 'hermes',
         action: 'run',
         jobId: 'job-1',
-        command: 'C:\\Program Files\\hermes\\hermes.cmd'
+        command: 'C:\\Tom&Jerry(x86)\\hermes.cmd'
       })
 
       expect(execFileMock).toHaveBeenCalledWith(
-        '"C:\\Program Files\\hermes\\hermes.cmd"',
+        '"C:\\Tom&Jerry(x86)\\hermes.cmd"',
         ['cron', 'run', 'job-1'],
         expect.objectContaining({ shell: true, windowsHide: true }),
         expect.any(Function)
       )
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
+  it('rejects a Windows command path containing a quote-breakout char (issue #14)', async () => {
+    const originalPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const { requestHandlers } = createHandlerHarness()
+
+      await expect(
+        requestHandlers.get('externalAutomations.act')?.({
+          provider: 'hermes',
+          action: 'run',
+          jobId: 'job-1',
+          command: 'C:\\hermes\\h.cmd" & calc'
+        })
+      ).rejects.toThrow(/illegal characters/i)
+      expect(execFileMock).not.toHaveBeenCalled()
     } finally {
       Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
     }
