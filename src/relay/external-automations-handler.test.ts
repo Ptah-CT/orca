@@ -1,16 +1,36 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ExternalAutomationsHandler } from './external-automations-handler'
+import { ExternalAutomationsHandler, buildProviderRunSpec } from './external-automations-handler'
 import type { RelayDispatcher } from './dispatcher'
 
-const execFileMock = vi.hoisted(() =>
-  vi.fn((...args: unknown[]) => {
+const execFileMock = vi.hoisted(() => {
+  const fn = vi.fn((...args: unknown[]) => {
     const callback = args.at(-1)
     if (typeof callback === 'function') {
       const execCallback = callback as (error: Error | null, stdout: string, stderr: string) => void
       execCallback(null, '', '')
     }
   })
-)
+  // Why: production code does `const { stdout } = await promisify(execFile)(…)`.
+  // Real child_process.execFile defines a custom promisify that resolves to
+  // { stdout, stderr }; mirror it here so the mock matches Node, not the
+  // single-arg promisify default.
+  const promisifyCustom = Symbol.for('nodejs.util.promisify.custom')
+  ;(fn as unknown as Record<symbol, unknown>)[promisifyCustom] = (
+    file: string,
+    args: string[],
+    options: unknown
+  ): Promise<{ stdout: string; stderr: string }> =>
+    new Promise((resolve, reject) => {
+      fn(file, args, options, (error: Error | null, stdout: string, stderr: string) => {
+        if (error) {
+          reject(error)
+          return
+        }
+        resolve({ stdout, stderr })
+      })
+    })
+  return fn
+})
 
 vi.mock('child_process', () => ({ execFile: execFileMock }))
 
@@ -35,7 +55,7 @@ beforeEach(() => {
 })
 
 describe('ExternalAutomationsHandler', () => {
-  it('runs external lifecycle actions without shell wrapping', async () => {
+  it('runs lifecycle actions through a login shell so PATH resolves (issue #14)', async () => {
     const { requestHandlers } = createHandlerHarness()
 
     await requestHandlers.get('externalAutomations.act')?.({
@@ -45,14 +65,14 @@ describe('ExternalAutomationsHandler', () => {
     })
 
     expect(execFileMock).toHaveBeenCalledWith(
-      'hermes',
-      ['cron', 'run', 'job-1'],
-      { encoding: 'utf-8', timeout: 30_000 },
+      '/bin/sh',
+      ['-lc', 'exec "$0" "$@"', 'hermes', 'cron', 'run', 'job-1'],
+      expect.objectContaining({ encoding: 'utf-8', timeout: 30_000, env: expect.any(Object) }),
       expect.any(Function)
     )
   })
 
-  it('runs the per-instance CLI path when the host passes one (issue #12)', async () => {
+  it('runs the per-instance CLI path through the login shell (issue #12/#14)', async () => {
     const { requestHandlers } = createHandlerHarness()
 
     await requestHandlers.get('externalAutomations.act')?.({
@@ -63,11 +83,59 @@ describe('ExternalAutomationsHandler', () => {
     })
 
     expect(execFileMock).toHaveBeenCalledWith(
-      '/opt/hermes/bin/hermes',
-      ['cron', 'run', 'job-1'],
-      { encoding: 'utf-8', timeout: 30_000 },
+      '/bin/sh',
+      ['-lc', 'exec "$0" "$@"', '/opt/hermes/bin/hermes', 'cron', 'run', 'job-1'],
+      expect.objectContaining({ encoding: 'utf-8', timeout: 30_000, env: expect.any(Object) }),
       expect.any(Function)
     )
+  })
+
+  it('detects Hermes via a login shell so brew/nvm/~/.local installs resolve (issue #14)', async () => {
+    const { requestHandlers } = createHandlerHarness()
+    // First execFile call is the availability probe; report an install that only
+    // a login shell's PATH would reveal.
+    execFileMock.mockImplementationOnce((...args: unknown[]) => {
+      const callback = args.at(-1) as (error: Error | null, stdout: string, stderr: string) => void
+      callback(null, '/home/user/.local/bin/hermes\n', '')
+    })
+
+    const result = (await requestHandlers.get('externalAutomations.list')?.({
+      provider: 'hermes'
+    })) as { hermesAvailable: boolean }
+
+    expect(execFileMock).toHaveBeenCalledWith(
+      '/bin/sh',
+      ['-lc', 'command -v "$1"', 'sh', 'hermes'],
+      expect.objectContaining({ encoding: 'utf-8', timeout: 5000, env: expect.any(Object) }),
+      expect.any(Function)
+    )
+    expect(result.hermesAvailable).toBe(true)
+  })
+
+  it('reports Hermes unavailable when the login-shell probe finds nothing (issue #14)', async () => {
+    const { requestHandlers } = createHandlerHarness()
+
+    const result = (await requestHandlers.get('externalAutomations.list')?.({
+      provider: 'hermes'
+    })) as { hermesAvailable: boolean }
+
+    expect(result.hermesAvailable).toBe(false)
+  })
+
+  it('propagates command failures so the host surfaces them (issue #14)', async () => {
+    const { requestHandlers } = createHandlerHarness()
+    execFileMock.mockImplementationOnce((...args: unknown[]) => {
+      const callback = args.at(-1) as (error: Error | null, stdout: string, stderr: string) => void
+      callback(new Error('hermes: command not found'), '', '')
+    })
+
+    await expect(
+      requestHandlers.get('externalAutomations.act')?.({
+        provider: 'hermes',
+        action: 'run',
+        jobId: 'job-1'
+      })
+    ).rejects.toThrow('hermes: command not found')
   })
 
   it('paginates remote Hermes run history after ref lookup', async () => {
@@ -254,5 +322,51 @@ describe('ExternalAutomationsHandler', () => {
     ).resolves.toEqual({ total: 1, runs: [] })
 
     expect(readHermesRunRefs).toHaveBeenCalledTimes(202)
+  })
+})
+
+describe('buildProviderRunSpec', () => {
+  it('wraps the command in a login shell on POSIX so PATH resolves (issue #14)', () => {
+    expect(buildProviderRunSpec('hermes', ['cron', 'run', 'job-1'], 'linux')).toEqual({
+      file: '/bin/sh',
+      args: ['-lc', 'exec "$0" "$@"', 'hermes', 'cron', 'run', 'job-1'],
+      windowsHide: false
+    })
+  })
+
+  it('passes a per-instance path as a positional param, never interpolated (issue #14)', () => {
+    // Free-text args reach the shell only as positional params, so they cannot
+    // inject — the script is the fixed literal `exec "$0" "$@"`.
+    expect(
+      buildProviderRunSpec(
+        '/opt/hermes/bin/hermes',
+        ['cron', 'create', '5m', 'a; rm -rf ~'],
+        'linux'
+      )
+    ).toEqual({
+      file: '/bin/sh',
+      args: [
+        '-lc',
+        'exec "$0" "$@"',
+        '/opt/hermes/bin/hermes',
+        'cron',
+        'create',
+        '5m',
+        'a; rm -rf ~'
+      ],
+      windowsHide: false
+    })
+  })
+
+  it('runs the binary directly without a shell on Windows (issue #14)', () => {
+    // No /bin/sh on Windows OpenSSH hosts, and no `shell: true` so Node quotes
+    // the free-text args itself instead of leaving them for cmd.exe to reparse.
+    expect(
+      buildProviderRunSpec('C:\\hermes\\hermes.exe', ['cron', 'run', 'job-1'], 'win32')
+    ).toEqual({
+      file: 'C:\\hermes\\hermes.exe',
+      args: ['cron', 'run', 'job-1'],
+      windowsHide: true
+    })
   })
 })

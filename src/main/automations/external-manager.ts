@@ -431,27 +431,40 @@ export async function listExternalAutomationManagers(
 ): Promise<ExternalAutomationManager[]> {
   const sshTargets = store.getSshTargets()
   const instances = getConfiguredHermesInstances(store)
+  // Why (issue #14): each configured Hermes instance defines its own binary
+  // (cliPath) and surfaces a dedicated manager that forwards it. The generic
+  // Hermes manager hardcodes a bare `hermes` probe and cannot know an instance's
+  // binary, so where an instance already covers a target the generic manager
+  // only adds a misleading "Hermes CLI is not on the remote PATH" duplicate
+  // (the operator reported two `bootstrap` sources for this reason). Suppress
+  // the generic Hermes manager for covered targets — reversing the earlier
+  // keep-both decision — while keeping it for hosts (and local) WITHOUT a
+  // configured instance as the ad-hoc fallback. OpenClaw is unaffected.
+  const instanceConnectionIds = new Set(
+    instances
+      .map((instance) => normalizeHermesInstanceConnectionId(instance.connectionId))
+      .filter((connectionId): connectionId is string => connectionId !== null)
+  )
+  const hasLocalHermesInstance = instances.some(
+    (instance) => normalizeHermesInstanceConnectionId(instance.connectionId) === null
+  )
   const [localHermes, localOpenClaw, remote, instanceManagers] = await Promise.all([
-    listLocalHermesManager(),
+    hasLocalHermesInstance ? Promise.resolve(null) : listLocalHermesManager(),
     listLocalOpenClawManager(),
     Promise.all(
       sshTargets.flatMap((target) => [
-        listRemoteHermesManager(target),
+        instanceConnectionIds.has(target.id)
+          ? Promise.resolve(null)
+          : listRemoteHermesManager(target),
         listRemoteOpenClawManager(target)
       ])
     ),
     Promise.all(instances.map((instance) => listHermesInstanceManager(instance, sshTargets)))
   ])
-  // Per-instance managers (issue #9) appear after the generic local + per-target
-  // fallbacks. Decision A intentionally keeps those generic managers for the
-  // no-instance / ad-hoc case, so an instance whose home/connection matches a
-  // generic manager is shown twice by design (named per-instance view + generic
-  // fallback) — this duplication is accepted, not a bug. Do not silently drop the
-  // generic managers when instances exist.
   return [
     ...(localHermes ? [localHermes] : []),
     ...(localOpenClaw ? [localOpenClaw] : []),
-    ...remote,
+    ...remote.filter((manager): manager is ExternalAutomationManager => manager !== null),
     ...instanceManagers
   ]
 }
