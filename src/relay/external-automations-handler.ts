@@ -126,28 +126,12 @@ export class ExternalAutomationsHandler {
    *  the PTY sessions; Windows OpenSSH hosts have no /bin/sh, so exec directly
    *  with the PATH-augmented relay env. */
   private async runProviderCommand(command: string, args: string[]): Promise<void> {
-    if (process.platform === 'win32') {
-      // Why (issue #14): run the resolved binary directly, WITHOUT a shell, so
-      // Node applies standard Windows argument quoting. create/update pass
-      // free-text cron fields (prompt/name/schedule/workdir) as args, and
-      // `shell: true` does NOT escape args (a documented Node injection vector),
-      // so it must not be used here. The augmented env supplies the same PATH
-      // detection uses. Trade-off: `.cmd`/`.bat` shims are not execFile-able on
-      // modern Node — point the instance cliPath at a native executable on
-      // Windows. (POSIX passes the command/args as positional params to a fixed
-      // `exec "$0" "$@"`, so it is injection-safe even with a login shell.)
-      await execFileAsync(command, args, {
-        encoding: 'utf-8',
-        env: buildRelayCommandEnv(),
-        timeout: 30_000,
-        windowsHide: true
-      })
-      return
-    }
-    await execFileAsync('/bin/sh', ['-lc', 'exec "$0" "$@"', command, ...args], {
+    const spec = buildProviderRunSpec(command, args, process.platform)
+    await execFileAsync(spec.file, spec.args, {
       encoding: 'utf-8',
       env: buildRelayCommandEnv(),
-      timeout: 30_000
+      timeout: 30_000,
+      ...(spec.windowsHide ? { windowsHide: true } : {})
     })
   }
 
@@ -1011,5 +995,27 @@ export class ExternalAutomationsHandler {
       this.clearHermesRunCountCache(jobId)
     }
     return { ok: true }
+  }
+}
+
+/** Resolve how to spawn a provider CLI per platform (issue #14). POSIX wraps in
+ *  a login shell so PATH matches detection + PTY sessions, passing the command
+ *  and args as positional params to a fixed `exec "$0" "$@"` (no interpolation —
+ *  injection-safe even for free-text create/update args). Windows runs the
+ *  binary directly with no shell so Node applies standard argument quoting;
+ *  `shell: true` would leave those args unescaped. Exported as a pure function
+ *  so tests cover both platforms without mutating `process.platform`. */
+export function buildProviderRunSpec(
+  command: string,
+  args: string[],
+  platform: NodeJS.Platform
+): { file: string; args: string[]; windowsHide: boolean } {
+  if (platform === 'win32') {
+    return { file: command, args, windowsHide: true }
+  }
+  return {
+    file: '/bin/sh',
+    args: ['-lc', 'exec "$0" "$@"', command, ...args],
+    windowsHide: false
   }
 }

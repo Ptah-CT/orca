@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ExternalAutomationsHandler } from './external-automations-handler'
+import { ExternalAutomationsHandler, buildProviderRunSpec } from './external-automations-handler'
 import type { RelayDispatcher } from './dispatcher'
 
 const execFileMock = vi.hoisted(() => {
@@ -120,45 +120,6 @@ describe('ExternalAutomationsHandler', () => {
     })) as { hermesAvailable: boolean }
 
     expect(result.hermesAvailable).toBe(false)
-  })
-
-  it('execs the binary directly without a shell on Windows (issue #14)', async () => {
-    // Windows OpenSSH hosts have no /bin/sh; runProviderCommand must not wrap the
-    // command in a login shell, and must not use `shell: true` (which would
-    // leave free-text create/update args unescaped — an injection vector).
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    try {
-      const { requestHandlers } = createHandlerHarness()
-
-      await requestHandlers.get('externalAutomations.act')?.({
-        provider: 'hermes',
-        action: 'run',
-        jobId: 'job-1',
-        command: 'C:\\hermes\\hermes.exe'
-      })
-
-      const [, , options] = execFileMock.mock.calls[0] as [
-        string,
-        string[],
-        Record<string, unknown>
-      ]
-      expect(execFileMock).toHaveBeenCalledWith(
-        'C:\\hermes\\hermes.exe',
-        ['cron', 'run', 'job-1'],
-        expect.objectContaining({
-          encoding: 'utf-8',
-          timeout: 30_000,
-          windowsHide: true,
-          env: expect.any(Object)
-        }),
-        expect.any(Function)
-      )
-      // No shell wrapping: Node applies standard Windows arg quoting itself.
-      expect(options.shell).toBeUndefined()
-    } finally {
-      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
-    }
   })
 
   it('propagates command failures so the host surfaces them (issue #14)', async () => {
@@ -361,5 +322,51 @@ describe('ExternalAutomationsHandler', () => {
     ).resolves.toEqual({ total: 1, runs: [] })
 
     expect(readHermesRunRefs).toHaveBeenCalledTimes(202)
+  })
+})
+
+describe('buildProviderRunSpec', () => {
+  it('wraps the command in a login shell on POSIX so PATH resolves (issue #14)', () => {
+    expect(buildProviderRunSpec('hermes', ['cron', 'run', 'job-1'], 'linux')).toEqual({
+      file: '/bin/sh',
+      args: ['-lc', 'exec "$0" "$@"', 'hermes', 'cron', 'run', 'job-1'],
+      windowsHide: false
+    })
+  })
+
+  it('passes a per-instance path as a positional param, never interpolated (issue #14)', () => {
+    // Free-text args reach the shell only as positional params, so they cannot
+    // inject — the script is the fixed literal `exec "$0" "$@"`.
+    expect(
+      buildProviderRunSpec(
+        '/opt/hermes/bin/hermes',
+        ['cron', 'create', '5m', 'a; rm -rf ~'],
+        'linux'
+      )
+    ).toEqual({
+      file: '/bin/sh',
+      args: [
+        '-lc',
+        'exec "$0" "$@"',
+        '/opt/hermes/bin/hermes',
+        'cron',
+        'create',
+        '5m',
+        'a; rm -rf ~'
+      ],
+      windowsHide: false
+    })
+  })
+
+  it('runs the binary directly without a shell on Windows (issue #14)', () => {
+    // No /bin/sh on Windows OpenSSH hosts, and no `shell: true` so Node quotes
+    // the free-text args itself instead of leaving them for cmd.exe to reparse.
+    expect(
+      buildProviderRunSpec('C:\\hermes\\hermes.exe', ['cron', 'run', 'job-1'], 'win32')
+    ).toEqual({
+      file: 'C:\\hermes\\hermes.exe',
+      args: ['cron', 'run', 'job-1'],
+      windowsHide: true
+    })
   })
 })
