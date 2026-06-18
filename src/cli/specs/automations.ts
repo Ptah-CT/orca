@@ -58,6 +58,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'Use --project with --host, or --project-host-setup, to run on a specific project host setup.',
       'Use --source-context with a JSON TaskSourceContext when task/provider data should come from a specific host/account; pass null on edit to clear it.',
       'Use --workspace to run in an existing worktree; otherwise the automation creates a new worktree per run.',
+      'Use --workspace-mode orchestrator for a project-less orchestrator automation: it runs the agent in a managed folder workspace over the configured orchestrator working directory and resolves repos/branches itself at runtime. Omit --repo/--workspace/--base-branch.',
       'Use --precheck to run a bounded command before scheduled runs; exit code 0 continues, anything else records a skipped run.',
       'Use --reuse-session only with existing-workspace automations to submit later runs to the previous live automation session when it is still available. Use --fresh-session to disable reuse.'
     ],

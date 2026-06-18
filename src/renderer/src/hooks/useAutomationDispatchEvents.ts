@@ -12,6 +12,7 @@ import type {
   AutomationPrecheckResult
 } from '../../../shared/automations-types'
 import { getAutomationRunRepoId } from '../../../shared/automation-run-identity'
+import { isOrchestratorAutomation } from '../../../shared/automation-orchestrator'
 import { composeAutomationDispatchPrompt } from '../../../shared/automation-webhook'
 import {
   didAutomationPrecheckPass,
@@ -59,8 +60,27 @@ export function useAutomationDispatchEvents(): void {
         activeTabId: state.activeTabId,
         activeTabType: state.activeTabType
       }
-      const runRepoId = getAutomationRunRepoId(automation)
-      const repo = state.repos.find((entry) => entry.id === runRepoId)
+      // Why (issue #15): orchestrator automations keep project + branch empty.
+      // Provision the managed folder repo on demand, then run the agent there as
+      // if it were a new_per_run target.
+      let runRepoId = getAutomationRunRepoId(automation)
+      if (isOrchestratorAutomation(automation)) {
+        try {
+          const ensured = await window.api.automations.ensureOrchestratorRepo()
+          runRepoId = ensured.repoId
+          await useAppStore.getState().fetchRepos()
+        } catch (error) {
+          await markDispatchResult({
+            runId: run.id,
+            status: 'dispatch_failed',
+            workspaceId: run.workspaceId,
+            workspaceDisplayName: run.workspaceDisplayName ?? null,
+            error: error instanceof Error ? error.message : String(error)
+          })
+          return
+        }
+      }
+      const repo = useAppStore.getState().repos.find((entry) => entry.id === runRepoId)
       const automationWorktree = automation.workspaceId
         ? state.allWorktrees().find((entry) => entry.id === automation.workspaceId)
         : null
@@ -173,7 +193,7 @@ export function useAutomationDispatchEvents(): void {
 
       try {
         const worktree =
-          automation.workspaceMode === 'new_per_run'
+          automation.workspaceMode === 'new_per_run' || automation.workspaceMode === 'orchestrator'
             ? (
                 await useAppStore
                   .getState()

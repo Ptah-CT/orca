@@ -141,6 +141,7 @@ import {
 import { parsePtySessionId } from '../../shared/pty-session-id-format'
 import { clampLinearIssueListLimit } from '../../shared/linear-issue-read-limits'
 import { isFolderRepo } from '../../shared/repo-kind'
+import { ORCHESTRATOR_FOLDER_REPO_NAME } from '../../shared/automation-orchestrator'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../shared/workspace-statuses'
 import { buildSetupRunnerCommand } from '../../shared/setup-runner-command'
 import { TASK_PROVIDERS } from '../../shared/task-providers'
@@ -1664,6 +1665,9 @@ export class OrcaRuntimeService {
   private cloneInFlightByPath = new Map<string, Promise<void>>()
   private agentDetector: AgentDetector | null = null
   private _orchestrationDb: OrchestrationDb | null = null
+  /** In-flight orchestrator folder-repo provisioning keyed by working dir, so
+   *  concurrent webhooks don't race duplicate folder repos (issue #15). */
+  private readonly orchestratorRepoProvisioning = new Map<string, Promise<Repo>>()
   private messageWaitersByHandle = new Map<string, Set<MessageWaiter>>()
   // Why: mobile clients subscribe to terminal output via terminal.subscribe.
   // These listeners fire on every onPtyData call, enabling real-time streaming
@@ -2240,6 +2244,12 @@ export class OrcaRuntimeService {
     workspaceMode: AutomationWorkspaceMode
     workspaceId?: string | null
   }> {
+    // Why (issue #15): orchestrator automations keep project + branch empty; the
+    // working directory is resolved at dispatch time, so no repo/workspace is
+    // required or accepted here.
+    if (input.workspaceMode === 'orchestrator') {
+      return { projectId: '', workspaceMode: 'orchestrator', workspaceId: null }
+    }
     const hasRepo = input.repo !== undefined
     const hasWorkspace = input.workspace !== undefined
     if (
@@ -7696,6 +7706,43 @@ export class OrcaRuntimeService {
     return this.store.getRepo(repo.id) ?? repo
   }
 
+  /** Ensure the managed folder repo that hosts orchestrator automation runs
+   *  exists over `workingDir` (issue #15). Creates the directory if missing and
+   *  registers it as a `folder` repo idempotently, so an orchestrator automation
+   *  can run without the user picking a project. Returns the folder repo. */
+  async ensureOrchestratorFolderRepo(workingDir: string): Promise<Repo> {
+    const store = this.store
+    if (!store) {
+      throw new Error('runtime_unavailable')
+    }
+    if (!isAbsolute(workingDir)) {
+      throw new Error('Orchestrator working directory must be an absolute path')
+    }
+    // Why: concurrent webhooks can provision the same dir in parallel; addRepo's
+    // existing-by-path check has an await window, so dedupe in-flight calls to
+    // avoid racing two folder repos for one directory.
+    const inFlight = this.orchestratorRepoProvisioning.get(workingDir)
+    if (inFlight) {
+      return inFlight
+    }
+    const provisioning = (async (): Promise<Repo> => {
+      // Why: a fresh install/host has no orchestrator dir yet; create it so the
+      // first orchestrator run works without manual setup.
+      await mkdir(workingDir, { recursive: true })
+      const repo = await this.addRepo(workingDir, 'folder')
+      if (repo.displayName === ORCHESTRATOR_FOLDER_REPO_NAME) {
+        return repo
+      }
+      return store.updateRepo(repo.id, { displayName: ORCHESTRATOR_FOLDER_REPO_NAME }) ?? repo
+    })()
+    this.orchestratorRepoProvisioning.set(workingDir, provisioning)
+    try {
+      return await provisioning
+    } finally {
+      this.orchestratorRepoProvisioning.delete(workingDir)
+    }
+  }
+
   async createRepo(
     parentPath: string,
     name: string,
@@ -10092,6 +10139,11 @@ export class OrcaRuntimeService {
       const shouldActivate = args.activate === true || args.runHooks === true
       let warning: string | undefined
       let didSpawnStartup = false
+      // Why (issue #15): callers (e.g. headless orchestrator dispatch) need the
+      // spawned terminal handle, so capture it and return it as startupTerminal
+      // just like the git-worktree path does.
+      let startupTerminalHandle: string | null = null
+      let startupTerminalTabId: string | null = null
       if (effectiveStartup && this.ptyController?.spawn) {
         try {
           const startupTrustAgent = effectiveDraftPaste?.agent ?? effectiveCreatedWithAgent
@@ -10109,6 +10161,8 @@ export class OrcaRuntimeService {
           if (effectiveStartupFollowup) {
             this.sendStartupFollowupWhenReady(terminal.handle, effectiveStartupFollowup)
           }
+          startupTerminalHandle = terminal.handle
+          startupTerminalTabId = terminal.tabId ?? null
           didSpawnStartup = true
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
@@ -10147,6 +10201,16 @@ export class OrcaRuntimeService {
             isMainWorktree: worktree.isMainWorktree
           }
         },
+        ...(didSpawnStartup && startupTerminalHandle
+          ? {
+              startupTerminal: {
+                spawned: true,
+                handle: startupTerminalHandle,
+                ...(startupTerminalTabId ? { tabId: startupTerminalTabId } : {}),
+                surface: 'background' as const
+              }
+            }
+          : {}),
         ...(warning ? { warning } : {})
       }
     }

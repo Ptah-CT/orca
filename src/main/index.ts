@@ -116,6 +116,7 @@ import { setUnreadDockBadgeCount } from './dock/unread-badge'
 import { AutomationService } from './automations/service'
 import { createHeadlessAutomationOutputSnapshotBuffer } from './automations/headless-dispatch'
 import { composeAutomationDispatchPrompt } from '../shared/automation-webhook'
+import { resolveOrchestratorWorkingDir } from '../shared/automation-orchestrator'
 import { applyHermesInstanceSettings } from './hermes/active-home'
 import { WebhookServer } from './webhooks/webhook-server'
 import { generateWebhookSecret } from './webhooks/webhook-secret'
@@ -1395,7 +1396,36 @@ app.whenReady().then(async () => {
           // keep this in sync with the renderer dispatch path.
           const dispatchPrompt = composeAutomationDispatchPrompt(automation, run)
 
-          if (automation.workspaceMode === 'new_per_run') {
+          if (automation.workspaceMode === 'orchestrator') {
+            // Why (issue #15): project + branch are empty; run the agent in a
+            // managed folder workspace over the orchestrator working directory.
+            const folderRepo = await runtimeService.ensureOrchestratorFolderRepo(target.cwd)
+            const created = await runtimeService.createManagedWorktree({
+              repoSelector: folderRepo.id,
+              name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
+              // Why: folder repos have no branch/setup; skip the setup runner.
+              setupDecision: 'skip',
+              activate: false,
+              createdWithAgent: automation.agentId,
+              startupAgent: automation.agentId,
+              startupAgentConfig: automation.agentConfig,
+              startupPrompt: dispatchPrompt,
+              telemetrySource: 'unknown'
+            })
+            terminalHandle = created.startupTerminal?.handle ?? ''
+            terminalSessionId = created.startupTerminal?.tabId ?? null
+            workspaceId = created.worktree.id
+            workspaceDisplayName = created.worktree.displayName ?? null
+            if (!terminalHandle) {
+              throw new Error(
+                created.warning ||
+                  'Orchestrator workspace was created, but no agent terminal started.'
+              )
+            }
+          } else if (automation.workspaceMode === 'new_per_run') {
+            if (!('repo' in target)) {
+              throw new Error('Automation run target is no longer available.')
+            }
             const created = await runtimeService.createManagedWorktree({
               repoSelector: target.repo.id,
               name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
@@ -1502,6 +1532,19 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('automations:webhookEndpoint', () => webhookServer?.getEndpoint() ?? null)
   ipcMain.handle('automations:generateWebhookSecret', () => generateWebhookSecret())
+  // Why (issue #15): the renderer dispatch path needs the managed folder repo
+  // that hosts orchestrator runs. Provision it here (mkdir + idempotent add) so
+  // both the renderer and headless dispatchers share one provisioning path.
+  ipcMain.handle('automations:ensureOrchestratorRepo', async () => {
+    const settings = store!.getSettings()
+    const repo = await runtimeService.ensureOrchestratorFolderRepo(
+      resolveOrchestratorWorkingDir({
+        orchestratorWorkingDir: settings.orchestratorWorkingDir,
+        workspaceDir: settings.workspaceDir
+      })
+    )
+    return { repoId: repo.id }
+  })
   runtimeService.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   runtimeService.setCommitMessageAgentEnvironmentResolvers({
     // Why: local Codex hooks and auth now live in Orca's managed runtime home

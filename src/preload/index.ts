@@ -3667,6 +3667,8 @@ const api = {
       ipcRenderer.invoke('automations:webhookEndpoint'),
     generateWebhookSecret: (): Promise<string> =>
       ipcRenderer.invoke('automations:generateWebhookSecret'),
+    ensureOrchestratorRepo: (): Promise<{ repoId: string }> =>
+      ipcRenderer.invoke('automations:ensureOrchestratorRepo'),
     onDispatchRequested: (callback: (request: AutomationDispatchRequest) => void): (() => void) => {
       const listener = (_event: Electron.IpcRendererEvent, request: AutomationDispatchRequest) =>
         callback(request)

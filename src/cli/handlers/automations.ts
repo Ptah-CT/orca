@@ -323,7 +323,7 @@ function getSourceContextFlag(
 
 function getWorkspaceModeFlag(
   flags: Map<string, string | boolean>
-): 'existing' | 'new_per_run' | undefined {
+): 'existing' | 'new_per_run' | 'orchestrator' | undefined {
   const value = getOptionalStringFlag(flags, 'workspace-mode')
   if (value === undefined) {
     return undefined
@@ -334,9 +334,12 @@ function getWorkspaceModeFlag(
   if (value === 'new-per-run' || value === 'new_per_run') {
     return 'new_per_run'
   }
+  if (value === 'orchestrator') {
+    return 'orchestrator'
+  }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--workspace-mode must be existing or new-per-run'
+    '--workspace-mode must be existing, new-per-run, or orchestrator'
   )
 }
 
@@ -437,10 +440,15 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     if (!schedule) {
       throw new RuntimeClientError('invalid_argument', 'Missing required --trigger')
     }
-    const target = await resolveDefaultTarget(flags, cwd, client)
+    // Why (issue #15): orchestrator automations keep project + branch empty, so
+    // skip target resolution entirely and send no repo/workspace.
+    const isOrchestrator = getWorkspaceModeFlag(flags) === 'orchestrator'
+    const target: { repo?: string; workspace?: string; runContext?: WorkspaceRunContext } =
+      isOrchestrator ? {} : await resolveDefaultTarget(flags, cwd, client)
     const sourceContext = getSourceContextFlag(flags)
-    const workspaceMode =
-      getWorkspaceModeFlag(flags) ?? (target.workspace ? 'existing' : 'new_per_run')
+    const workspaceMode = isOrchestrator
+      ? 'orchestrator'
+      : (getWorkspaceModeFlag(flags) ?? (target.workspace ? 'existing' : 'new_per_run'))
     const result = await client.call<{ automation: Automation }>('automation.create', {
       name: getRequiredStringFlag(flags, 'name'),
       prompt: getRequiredStringFlag(flags, 'prompt'),

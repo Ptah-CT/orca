@@ -1,4 +1,5 @@
 import type { Automation } from '../../../../shared/automations-types'
+import { isOrchestratorAutomation } from '../../../../shared/automation-orchestrator'
 import { getRepoExecutionHostId, parseExecutionHostId } from '../../../../shared/execution-host'
 import {
   describeRuntimeCompatBlock,
@@ -64,6 +65,12 @@ export function getAutomationTargetAvailability({
   runtimeStatusByEnvironmentId,
   sourceHostAvailability
 }: AutomationTargetAvailabilityArgs): AutomationTargetAvailability {
+  // Why (issue #15): orchestrator automations have no fixed project/repo; the
+  // managed folder workspace is provisioned at dispatch, so they are always
+  // runnable here (otherwise the renderer would disable "Run Now").
+  if (isOrchestratorAutomation(automation)) {
+    return { canRunNow: true, reason: 'available', message: null }
+  }
   if (!repo) {
     return unavailable('missing-project', 'The target project is no longer available.')
   }

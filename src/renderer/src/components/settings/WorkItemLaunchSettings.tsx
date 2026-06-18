@@ -33,6 +33,7 @@ export function WorkItemLaunchSettings({
   const autoStartEnabled = settings.gitlabAutoStartEnabled ?? false
   const assignee = settings.gitlabAutoStartAssignee ?? ''
   const intervalSeconds = settings.gitlabAutoStartIntervalSeconds ?? DEFAULT_INTERVAL_SECONDS
+  const orchestratorWorkingDir = settings.orchestratorWorkingDir ?? ''
 
   return (
     <>
@@ -161,6 +162,50 @@ export function WorkItemLaunchSettings({
             'seconds'
           )}
           onChange={(next) => updateSettings({ gitlabAutoStartIntervalSeconds: next })}
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={translate(
+          'auto.components.settings.WorkItemLaunchSettings.orchestrator_title',
+          'Orchestrator working directory'
+        )}
+        description={translate(
+          'auto.components.settings.WorkItemLaunchSettings.orchestrator_desc',
+          'Where project-less orchestrator automations run their agent. Leave empty to use a managed folder under your workspace directory.'
+        )}
+        keywords={['orchestrator', 'automation', 'webhook', 'working directory', 'folder']}
+        className="space-y-3 py-2"
+      >
+        <SettingsRow
+          label={translate(
+            'auto.components.settings.WorkItemLaunchSettings.orchestrator_dir_label',
+            'Working directory'
+          )}
+          description={translate(
+            'auto.components.settings.WorkItemLaunchSettings.orchestrator_dir_desc',
+            'Absolute path. Created automatically on first run if it does not exist.'
+          )}
+          control={
+            <Input
+              value={orchestratorWorkingDir}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
+              placeholder={translate(
+                'auto.components.settings.WorkItemLaunchSettings.orchestrator_dir_ph',
+                'Default: <workspace>/.orca-orchestrator'
+              )}
+              onChange={(event) =>
+                updateSettings({
+                  // Why: don't trim mid-typing (a controlled input would drop
+                  // trailing spaces as you type); store raw, the resolver trims.
+                  orchestratorWorkingDir: event.target.value === '' ? null : event.target.value
+                })
+              }
+              className="w-80"
+            />
+          }
         />
       </SearchableSetting>
     </>

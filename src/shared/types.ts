@@ -2384,6 +2384,11 @@ export type GlobalSettings = {
   /** Poll interval (seconds) for the GitLab assignee auto-start watcher.
    *  Clamped to a sane minimum at runtime. */
   gitlabAutoStartIntervalSeconds?: number
+  /** Working directory for orchestrator automations (issue #15). An orchestrator
+   *  automation keeps project + branch empty and runs its agent in a managed
+   *  folder workspace over this directory. Empty/undefined → default
+   *  `<workspaceDir>/.orca-orchestrator` (see resolveOrchestratorWorkingDir). */
+  orchestratorWorkingDir?: string | null
   /** Matrix adapter: when enabled, Orca connects the configured Matrix account
    *  and relays messages to/from the configured room. The access token is held
    *  in the OS keychain (safeStorage), never in settings. Empty/disabled keeps
