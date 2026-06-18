@@ -239,6 +239,29 @@ describe('listExternalAutomationManagers', () => {
     expect(managers.some((manager) => manager.id === 'hermes:ssh:devbox')).toBe(false)
     expect(managers.some((manager) => manager.id === 'hermes:ssh:other')).toBe(true)
   })
+
+  it('suppresses the generic local Hermes manager when a local instance exists (issue #14)', async () => {
+    // The default execFile mock resolves `which hermes`, so the generic local
+    // manager would otherwise surface alongside the per-instance one.
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({
+        hermesInstances: [{ id: 'personal', name: 'Personal', home: '' }]
+      })
+    } as unknown as Store)
+
+    expect(managers.some((manager) => manager.id === 'hermes:instance:personal')).toBe(true)
+    expect(managers.some((manager) => manager.id === 'hermes:local')).toBe(false)
+  })
+
+  it('keeps the generic local Hermes manager when no local instance exists (issue #14)', async () => {
+    const managers = await listExternalAutomationManagers({
+      getSshTargets: () => [],
+      getSettings: () => ({ hermesInstances: [] })
+    } as unknown as Store)
+
+    expect(managers.some((manager) => manager.id === 'hermes:local')).toBe(true)
+  })
 })
 
 describe('mapHermesJobs', () => {

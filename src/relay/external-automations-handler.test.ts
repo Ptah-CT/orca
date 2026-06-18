@@ -122,6 +122,53 @@ describe('ExternalAutomationsHandler', () => {
     expect(result.hermesAvailable).toBe(false)
   })
 
+  it('execs the command directly with the augmented env on Windows (issue #14)', async () => {
+    // Windows OpenSSH hosts have no /bin/sh, so runProviderCommand must not wrap
+    // the command in a login shell there.
+    const originalPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const { requestHandlers } = createHandlerHarness()
+
+      await requestHandlers.get('externalAutomations.act')?.({
+        provider: 'hermes',
+        action: 'run',
+        jobId: 'job-1',
+        command: 'C:\\hermes\\hermes.exe'
+      })
+
+      expect(execFileMock).toHaveBeenCalledWith(
+        'C:\\hermes\\hermes.exe',
+        ['cron', 'run', 'job-1'],
+        expect.objectContaining({
+          encoding: 'utf-8',
+          timeout: 30_000,
+          windowsHide: true,
+          env: expect.any(Object)
+        }),
+        expect.any(Function)
+      )
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
+  it('propagates command failures so the host surfaces them (issue #14)', async () => {
+    const { requestHandlers } = createHandlerHarness()
+    execFileMock.mockImplementationOnce((...args: unknown[]) => {
+      const callback = args.at(-1) as (error: Error | null, stdout: string, stderr: string) => void
+      callback(new Error('hermes: command not found'), '', '')
+    })
+
+    await expect(
+      requestHandlers.get('externalAutomations.act')?.({
+        provider: 'hermes',
+        action: 'run',
+        jobId: 'job-1'
+      })
+    ).rejects.toThrow('hermes: command not found')
+  })
+
   it('paginates remote Hermes run history after ref lookup', async () => {
     const { handler, requestHandlers } = createHandlerHarness()
     const handlerInternals = handler as unknown as {
