@@ -26,6 +26,7 @@ const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   'GitHub Copilot': 'copilot',
   Grok: 'grok',
   MiMo: 'mimo',
+  Devin: 'devin',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
   Aider: 'aider',
@@ -152,6 +153,7 @@ function buildTitleDerivedAgentRow(args: {
     entry,
     tab: args.tab,
     agentType,
+    rowSource: 'live',
     state: rowState,
     startedAt: 0
   }

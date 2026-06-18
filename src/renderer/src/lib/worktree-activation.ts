@@ -8,9 +8,11 @@ import type {
   WorktreeSetupLaunch
 } from '../../../shared/types'
 import type { EventProps } from '../../../shared/telemetry-events'
+import type { StartupCommandDelivery } from '../../../shared/codex-startup-delivery'
 import { shouldAutoCreateInitialTerminal } from '@/components/terminal/initial-terminal'
 import { buildSetupRunnerCommand } from './setup-runner'
 import { buildAgentStartupPlan } from './tui-agent-startup'
+import { getAgentLaunchPlatformForRepo } from '@/lib/agent-launch-platform'
 import { CLIENT_PLATFORM } from './new-workspace'
 import { tuiAgentToAgentKind } from './telemetry'
 import { agentKindToTuiAgent } from '../../../shared/agent-kind'
@@ -43,6 +45,7 @@ import {
   resolveHermesInstanceById
 } from '../../../shared/hermes-instance-agent'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/resume-sleeping-agent-session'
+import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
 import {
   getRuntimeEnvironmentIdForWorktree,
   type WorktreeRuntimeOwnerState
@@ -64,6 +67,7 @@ export type AgentStartedTelemetry = EventProps<'agent_started'>
 export type WorktreeStartupPayload = {
   command: string
   env?: Record<string, string>
+  startupCommandDelivery?: StartupCommandDelivery
   initialAgentStatus?: { agent: TuiAgent; prompt: string }
   telemetry?: AgentStartedTelemetry
 }
@@ -218,10 +222,19 @@ function buildCreatedAgentReopenStartup(worktree: Worktree): WorktreeStartupPayl
     return undefined
   }
 
+  const state = useAppStore.getState()
+  const settings = state.settings
+  const repo = state.repos.find((entry) => entry.id === worktree.repoId)
+  const launchPlatform = repo
+    ? getAgentLaunchPlatformForRepo(
+        repo,
+        repo.connectionId ? undefined : getLocalProjectExecutionRuntimeContext(state, worktree.id)
+      )
+    : CLIENT_PLATFORM
+
   // Why (issue #9): reopening a Hermes-instance workspace must relaunch with the
   // pinned instance's HERMES_HOME, re-resolved from the live settings list so a
   // renamed/retargeted instance follows; a deleted instance falls back to default.
-  const settings = useAppStore.getState().settings
   const hermesInstance = worktree.createdWithHermesInstanceId
     ? resolveHermesInstanceById(
         worktree.createdWithHermesInstanceId,
@@ -239,7 +252,7 @@ function buildCreatedAgentReopenStartup(worktree: Worktree): WorktreeStartupPayl
       ...resolveTuiAgentLaunchEnv(agent, settings?.agentDefaultEnv),
       ...(hermesInstance ? buildHermesInstanceLaunchEnv(hermesInstance) : {})
     },
-    platform: CLIENT_PLATFORM,
+    platform: launchPlatform,
     allowEmptyPromptLaunch: true
   })
   if (!startupPlan) {
@@ -249,6 +262,9 @@ function buildCreatedAgentReopenStartup(worktree: Worktree): WorktreeStartupPayl
   return {
     command: startupPlan.launchCommand,
     ...(startupPlan.env ? { env: startupPlan.env } : {}),
+    ...(startupPlan.startupCommandDelivery
+      ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
+      : {}),
     telemetry: {
       agent_kind: tuiAgentToAgentKind(agent),
       launch_source: 'sidebar',
@@ -350,6 +366,12 @@ export function activateAndRevealWorktree(
   // rendered and the reveal silently no-ops.
   if (state.filterRepoIds.length > 0 && !state.filterRepoIds.includes(wt.repoId)) {
     state.setFilterRepoIds([])
+  }
+  if (
+    state.hideAutomationGeneratedWorkspaces &&
+    wt.automationProvenance?.kind === 'created-by-automation'
+  ) {
+    state.setHideAutomationGeneratedWorkspaces(false)
   }
 
   // 6. Reveal in sidebar

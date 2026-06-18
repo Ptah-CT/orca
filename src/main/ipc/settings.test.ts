@@ -79,6 +79,11 @@ describe('registerSettingsHandlers', () => {
     rebuildAppMenuMock.mockClear()
     browserWindowGetAllWindowsMock.mockReset()
     store.getSettings.mockReset()
+    // Why: registerSettingsHandlers reconciles the Matrix adapter against
+    // persisted settings at startup, so getSettings() must return an object
+    // (production never returns undefined). Tests needing specific fields
+    // override this below.
+    store.getSettings.mockReturnValue({})
     store.updateSettings.mockReset()
     store.onSettingsChanged.mockClear()
   })

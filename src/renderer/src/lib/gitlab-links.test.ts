@@ -101,13 +101,17 @@ describe('parseGitLabIssueOrMRLink', () => {
 
   it('treats /-/work_items/<iid> as an issue work item', () => {
     expect(parseGitLabIssueOrMRLink('https://gitlab.com/stablyai/orca/-/work_items/923')).toEqual({
-      slug: { path: 'stablyai/orca' },
+      slug: { host: 'gitlab.com', path: 'stablyai/orca' },
       number: 923,
       type: 'issue'
     })
     expect(
       parseGitLabIssueOrMRLink('https://gitlab.example.com:8443/team/api/-/work_items/7')
-    ).toEqual({ slug: { path: 'team/api' }, number: 7, type: 'issue' })
+    ).toEqual({
+      slug: { host: 'gitlab.example.com:8443', path: 'team/api' },
+      number: 7,
+      type: 'issue'
+    })
   })
 
   it('extracts slug, number, and type from URLs with trailing page segments', () => {
