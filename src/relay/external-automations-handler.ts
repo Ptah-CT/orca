@@ -127,11 +127,19 @@ export class ExternalAutomationsHandler {
    *  with the PATH-augmented relay env. */
   private async runProviderCommand(command: string, args: string[]): Promise<void> {
     if (process.platform === 'win32') {
-      await execFileAsync(command, args, {
+      // Why (issue #14): npm-installed Hermes/OpenClaw CLIs are `.cmd`/`.bat`
+      // shims, and modern Node refuses to execFile those without a shell. Our
+      // detection (where.exe) does resolve them, so run through the shell to
+      // keep execution consistent. Args are trusted/validated (fixed cron verb +
+      // EXTERNAL_JOB_ID_PATTERN job id); quote the operator-set command path
+      // when it contains whitespace so cmd.exe treats it as one token.
+      const shellCommand = /\s/.test(command) ? `"${command}"` : command
+      await execFileAsync(shellCommand, args, {
         encoding: 'utf-8',
         env: buildRelayCommandEnv(),
         timeout: 30_000,
-        windowsHide: true
+        windowsHide: true,
+        shell: true
       })
       return
     }
