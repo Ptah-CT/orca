@@ -32,6 +32,7 @@ export type WellKnownAgentType =
   | 'hermes'
   | 'devin'
   | 'mimo'
+  | 'ante'
   | 'unknown'
 export type AgentType = WellKnownAgentType | (string & {})
 

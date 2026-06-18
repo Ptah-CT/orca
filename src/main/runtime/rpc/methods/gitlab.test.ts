@@ -305,11 +305,13 @@ describe('gitlab RPC methods', () => {
       })
     )
 
+    // Why: the assignee normalizer accepts a concrete handle (the GitLab
+    // assignee auto-start watcher filters by username), not just `@me`.
     expect(runtime.listGitLabRepoIssues).toHaveBeenNthCalledWith(
       1,
       'id:repo-1',
       'closed',
-      undefined,
+      'someone-else',
       100
     )
     expect(runtime.listGitLabRepoIssues).toHaveBeenNthCalledWith(2, 'id:repo-1', 'opened', '@me', 1)
