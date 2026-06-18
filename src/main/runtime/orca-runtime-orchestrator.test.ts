@@ -67,6 +67,21 @@ describe('OrcaRuntimeService.ensureOrchestratorFolderRepo', () => {
     expect(repo.displayName).toBe(ORCHESTRATOR_FOLDER_REPO_NAME)
   })
 
+  it('dedupes concurrent provisioning for the same dir (no duplicate addRepo)', async () => {
+    const { runtime } = makeRuntime()
+    const addRepo = vi
+      .spyOn(runtime, 'addRepo')
+      .mockResolvedValue(makeFolderRepo({ path: dir, displayName: ORCHESTRATOR_FOLDER_REPO_NAME }))
+
+    const [a, b] = await Promise.all([
+      runtime.ensureOrchestratorFolderRepo(dir),
+      runtime.ensureOrchestratorFolderRepo(dir)
+    ])
+
+    expect(addRepo).toHaveBeenCalledTimes(1)
+    expect(a).toBe(b)
+  })
+
   it('rejects a relative working directory before touching the filesystem', async () => {
     const { runtime } = makeRuntime()
     const addRepo = vi.spyOn(runtime, 'addRepo')

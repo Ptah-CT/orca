@@ -197,7 +197,11 @@ export function WorkItemLaunchSettings({
                 'Default: <workspace>/.orca-orchestrator'
               )}
               onChange={(event) =>
-                updateSettings({ orchestratorWorkingDir: event.target.value.trim() || null })
+                updateSettings({
+                  // Why: don't trim mid-typing (a controlled input would drop
+                  // trailing spaces as you type); store raw, the resolver trims.
+                  orchestratorWorkingDir: event.target.value === '' ? null : event.target.value
+                })
               }
               className="w-80"
             />
