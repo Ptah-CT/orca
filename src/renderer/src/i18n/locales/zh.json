@@ -502,6 +502,10 @@
         "distroRequired": "Select a WSL distro for this project before installing this skill.",
         "distroMissing": "The selected WSL distro is unavailable. Choose an available distro or switch this project to Windows.",
         "wslDefault": "WSL default"
+      },
+      "routeWorkItemToOrchestrator": {
+        "repoUnavailable": "自动启动：被路由问题的仓库已不再可用。",
+        "routingFailed": "自动启动：路由到编排器失败—{{reason}}"
       }
     },
     "hooks": {

@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { buildWorkItemOrchestratorDelivery } from '../../../shared/orchestrator-autostart'
+import { translate } from '@/i18n/i18n'
 
 // Why (issue #19): the GitLab auto-start poller must NOT create worktrees
 // directly. It routes each picked-up work item to an orchestrator automation
@@ -22,7 +23,12 @@ export async function routeWorkItemToOrchestrator(args: {
   if (!repo) {
     // Fail-loud: a missing repo means a store inconsistency, not a no-op.
     console.error(`[gitlab-autostart] repo not found for orchestrator routing: ${args.repoId}`)
-    toast.error(`Auto-start: repository for the routed issue is no longer available.`)
+    toast.error(
+      translate(
+        'auto.lib.routeWorkItemToOrchestrator.repoUnavailable',
+        'Auto-start: repository for the routed issue is no longer available.'
+      )
+    )
     return false
   }
   try {
@@ -39,7 +45,13 @@ export async function routeWorkItemToOrchestrator(args: {
     // Fail-loud: a routing failure must be visible, not silently swallowed.
     const reason = error instanceof Error ? error.message : String(error)
     console.error('[gitlab-autostart] orchestrator routing failed:', reason)
-    toast.error(`Auto-start: routing to orchestrator failed — ${reason}`)
+    toast.error(
+      translate(
+        'auto.lib.routeWorkItemToOrchestrator.routingFailed',
+        'Auto-start: routing to orchestrator failed — {{reason}}',
+        { reason }
+      )
+    )
     return false
   }
 }

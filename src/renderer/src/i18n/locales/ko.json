@@ -502,6 +502,10 @@
         "distroRequired": "Select a WSL distro for this project before installing this skill.",
         "distroMissing": "The selected WSL distro is unavailable. Choose an available distro or switch this project to Windows.",
         "wslDefault": "WSL default"
+      },
+      "routeWorkItemToOrchestrator": {
+        "repoUnavailable": "자동 시작: 라우팅된 이슈의 리포지토리를 더 이상 사용할 수 없습니다.",
+        "routingFailed": "자동 시작: 오케스트레이터로 라우팅 실패 — {{reason}}"
       }
     },
     "hooks": {

@@ -502,6 +502,10 @@
         "distroRequired": "Select a WSL distro for this project before installing this skill.",
         "distroMissing": "The selected WSL distro is unavailable. Choose an available distro or switch this project to Windows.",
         "wslDefault": "WSL default"
+      },
+      "routeWorkItemToOrchestrator": {
+        "repoUnavailable": "Auto-inicio: el repositorio del problema enrutado ya no está disponible.",
+        "routingFailed": "Auto-inicio: error al enrutar al orquestador — {{reason}}"
       }
     },
     "hooks": {

@@ -502,6 +502,10 @@
         "distroRequired": "Select a WSL distro for this project before installing this skill.",
         "distroMissing": "The selected WSL distro is unavailable. Choose an available distro or switch this project to Windows.",
         "wslDefault": "WSL default"
+      },
+      "routeWorkItemToOrchestrator": {
+        "repoUnavailable": "Auto-start: repository for the routed issue is no longer available.",
+        "routingFailed": "Auto-start: routing to orchestrator failed — {{reason}}"
       }
     },
     "hooks": {
