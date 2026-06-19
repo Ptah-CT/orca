@@ -23,11 +23,15 @@ import type {
   WorkspaceStatus
 } from '../../../shared/types'
 import type { TaskSourceContext } from '../../../shared/task-source-context'
+import { buildHermesInstanceAgentEntries } from '../../../shared/hermes-instance-agent'
 import { translate } from '@/i18n/i18n'
+import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace-composer-initial-focus'
+import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/folder-workspace-composer-helpers'
 
 type ComposerModalData = {
   prefilledName?: string
   initialRepoId?: string
+  initialProjectGroupId?: string
   linkedWorkItem?: LinkedWorkItemSummary | null
   taskSourceContext?: TaskSourceContext | null
   initialBaseBranch?: string
@@ -87,14 +91,11 @@ function ComposerModalBody({
         onOpenAutoFocus={(event) => {
           // Why: Radix's FocusScope fires this once the dialog has mounted.
           // preventDefault stops it from focusing whatever first-tabbable it
-          // picks (close button), and we instead focus the repo picker so the
-          // keyboard flow starts at the top of the unified create form.
+          // picks (close button), and we instead focus the name/source field
+          // so users can start typing immediately.
           event.preventDefault()
           const content = event.currentTarget as HTMLElement
-          const trigger = content.querySelector<HTMLElement>(
-            '[data-repo-combobox-root="true"][role="combobox"]'
-          )
-          trigger?.focus({ preventScroll: true })
+          getWorkspaceComposerInitialFocusTarget(content)?.focus({ preventScroll: true })
         }}
       >
         <QuickTabBody modalData={modalData} onClose={onClose} active />
@@ -128,6 +129,7 @@ function QuickTabBody({
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialTaskSourceContext: modalData.taskSourceContext ?? null,
     initialRepoId: modalData.initialRepoId,
+    initialProjectGroupId: modalData.initialProjectGroupId,
     initialWorkspaceStatus: modalData.initialWorkspaceStatus,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     persistDraft: false,
@@ -170,14 +172,30 @@ function QuickTabBody({
   }
   const quickAgent = resolvedQuickAgentSelection.quickAgent
 
+  // Issue #9: configured Hermes instances surface as dedicated picker rows; the
+  // pinned instance id is tracked alongside the base 'hermes' agent selection.
+  const [selectedHermesInstanceId, setSelectedHermesInstanceId] = useState<string | null>(null)
+  const hermesInstances = useMemo(
+    () => buildHermesInstanceAgentEntries(settings?.hermesInstances ?? []),
+    [settings?.hermesInstances]
+  )
+
   const handleQuickAgentChange = useCallback((agent: TuiAgent | null) => {
     setQuickAgentOverride(agent)
   }, [])
 
   const handleCreate = useCallback(async (): Promise<void> => {
-    await submitQuick(quickAgent)
-  }, [quickAgent, submitQuick])
-  const primaryActionLabel = cardProps.selectedRepoIsGit ? 'Create Worktree' : 'Create Workspace'
+    await submitQuick(quickAgent, selectedHermesInstanceId)
+  }, [quickAgent, selectedHermesInstanceId, submitQuick])
+  const selectedProjectOption = cardProps.projectOptions.find(
+    (option) => option.id === cardProps.selectedProjectId
+  )
+  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
+  const primaryActionLabel = isFolderWorkspaceTarget
+    ? getFolderWorkspacePrimaryActionLabel()
+    : cardProps.selectedRepoIsGit
+      ? 'Create worktree'
+      : 'Create workspace'
 
   // Cmd/Ctrl+Enter submits, Esc first blurs the focused input (like the full page).
   useEffect(() => {
@@ -230,7 +248,14 @@ function QuickTabBody({
   return (
     <>
       <DialogHeader className="gap-1">
-        <DialogTitle className="text-base font-semibold">{primaryActionLabel}</DialogTitle>
+        <DialogTitle className="text-base font-semibold">
+          {isFolderWorkspaceTarget
+            ? translate(
+                'auto.components.sidebar.FolderWorkspaceComposerDialog.title',
+                'Create Folder Workspace'
+              )
+            : primaryActionLabel}
+        </DialogTitle>
         <DialogDescription className="sr-only">
           {translate(
             'auto.components.NewWorkspaceComposerModal.fa90f739a5',
@@ -249,6 +274,9 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         onQuickAgentChange={handleQuickAgentChange}
+        hermesInstances={hermesInstances}
+        selectedHermesInstanceId={selectedHermesInstanceId}
+        onSelectHermesInstance={setSelectedHermesInstanceId}
         {...cardProps}
         primaryActionLabel={primaryActionLabel}
         onOpenAgentSettings={() => setAgentSettingsOpen(true)}

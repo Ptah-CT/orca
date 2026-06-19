@@ -6,18 +6,21 @@ import type {
   AutomationDispatchResult,
   AutomationPrecheckResult,
   AutomationRun,
-  AutomationRunStatus
+  AutomationWebhookDelivery
 } from '../../shared/automations-types'
+import { captureWebhookDelivery, isWebhookTriggerEnabled } from '../../shared/automation-webhook'
+import { isOrchestratorAutomation } from '../../shared/automation-orchestrator'
+import { isScheduledAutomationDue } from '../../shared/automation-schedule'
+import { isFinalAutomationRunStatus } from '../../shared/automation-run-status'
 import type { ClaudeUsageStore } from '../claude-usage/store'
 import type { CodexUsageStore } from '../codex-usage/store'
 import { runAutomationPrecheck } from './precheck-runner'
-import { resolveAutomationRunTarget, type AutomationRunTargetResult } from './run-target-resolution'
+import { resolveAutomationRunTarget } from './run-target-resolution'
 import { collectAutomationRunUsage } from './run-usage-collection'
 import type { HeadlessAutomationDispatcher } from './headless-dispatch'
-import {
-  didAutomationPrecheckPass,
-  formatAutomationPrecheckFailure
-} from '../../shared/automation-precheck'
+import { runHeadlessAutomationDispatch } from './headless-dispatch-flow'
+import { clearAutomationDispatchTokens, createAutomationDispatchToken } from './dispatch-tokens'
+import { buildPrecheckTargetUnavailableResult } from './automation-precheck-unavailable-result'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -90,6 +93,58 @@ export class AutomationService {
     return await this.requestDispatch(automation, run)
   }
 
+  /** Trigger a run from an inbound webhook. The HTTP receiver has already
+   *  verified the secret; here we re-check the trigger is enabled (config may
+   *  have changed) and attach the captured delivery so its body is appended to
+   *  the agent prompt. */
+  async triggerWebhook(
+    automationId: string,
+    delivery: AutomationWebhookDelivery
+  ): Promise<AutomationRun> {
+    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
+    if (!automation) {
+      throw new Error('Automation not found.')
+    }
+    if (!isWebhookTriggerEnabled(automation)) {
+      throw new Error('Webhook trigger is not enabled for this automation.')
+    }
+    const run = this.store.createAutomationRun(automation, Date.now(), 'webhook', delivery)
+    return await this.requestDispatch(automation, run)
+  }
+
+  /** Trigger an orchestrator automation for a single routed work item (issue
+   *  #19). The GitLab auto-start poller calls this instead of creating a
+   *  worktree directly; the work-item context rides in `delivery` and is
+   *  appended to the orchestrator prompt, which resolves repo + branch at
+   *  runtime. Fail-loud if the target is not an orchestrator automation, so a
+   *  misrouted call never silently spawns a direct worktree. */
+  async triggerForWorkItem(
+    automationId: string,
+    delivery: AutomationWebhookDelivery
+  ): Promise<AutomationRun> {
+    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
+    if (!automation) {
+      throw new Error('Automation not found.')
+    }
+    if (!isOrchestratorAutomation(automation)) {
+      throw new Error('Work-item auto-start can only route to an orchestrator automation.')
+    }
+    // Why: defense-in-depth — cap the body/content-type the same way the webhook
+    // receiver does (captureWebhookDelivery), so a bug or compromised renderer
+    // can't store a multi-MB delivery or bloat the agent prompt over IPC.
+    const capped = captureWebhookDelivery({
+      body: delivery.body,
+      contentType: delivery.contentType,
+      receivedAt: delivery.receivedAt
+    })
+    // Why: trigger is recorded as 'webhook' to reuse the delivery→prompt append
+    // path (composeAutomationDispatchPrompt keys on webhookDelivery); the
+    // webhook-enabled gate is intentionally absent because the poller, not an
+    // HTTP endpoint, is the trusted trigger source for orchestrator routing.
+    const run = this.store.createAutomationRun(automation, Date.now(), 'webhook', capped)
+    return await this.requestDispatch(automation, run)
+  }
+
   async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
     const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (!automation) {
@@ -106,19 +161,7 @@ export class AutomationService {
       allowRemoteHostScheduling: this.allowRemoteHostScheduling
     })
     if (!target.ok) {
-      return {
-        command: automation.precheck.command,
-        exitCode: null,
-        timedOut: false,
-        durationMs: 0,
-        stdout: '',
-        stderr: '',
-        stdoutTruncated: false,
-        stderrTruncated: false,
-        error: target.error,
-        startedAt: Date.now(),
-        completedAt: Date.now()
-      }
+      return buildPrecheckTargetUnavailableResult(automation.precheck.command, target.error)
     }
     return await runAutomationPrecheck({
       precheck: automation.precheck,
@@ -131,7 +174,8 @@ export class AutomationService {
 
   async markDispatchResult(result: AutomationDispatchResult): Promise<AutomationRun> {
     const run = this.store.updateAutomationRun(result)
-    if (!isFinalRunStatus(run.status)) {
+    clearAutomationDispatchTokens(run.automationId, run.id)
+    if (!isFinalAutomationRunStatus(run.status)) {
       return run
     }
     // Why: the renderer's mark-completed effect can re-fire for the same run
@@ -165,7 +209,7 @@ export class AutomationService {
     try {
       const now = Date.now()
       for (const automation of this.store.listAutomations()) {
-        if (!automation.enabled || automation.nextRunAt > now) {
+        if (!isScheduledAutomationDue(automation, now)) {
           continue
         }
         await this.evaluateAutomation(automation, now)
@@ -216,7 +260,17 @@ export class AutomationService {
     const webContents = this.webContents
     if (!webContents || webContents.isDestroyed() || !this.rendererReady) {
       if (this.headlessDispatcher) {
-        return await this.requestHeadlessDispatch(automation, run, target)
+        return await runHeadlessAutomationDispatch(
+          {
+            store: this.store,
+            headlessDispatcher: this.headlessDispatcher,
+            runPrecheck: (automationId, runId) => this.runPrecheck(automationId, runId),
+            markDispatchResult: (result) => this.markDispatchResult(result)
+          },
+          automation,
+          run,
+          target
+        )
       }
       return this.store.updateAutomationRun({
         runId: run.id,
@@ -231,83 +285,12 @@ export class AutomationService {
       workspaceId: automation.workspaceId,
       error: null
     })
-    const payload: AutomationDispatchRequest = { automation, run: updated }
+    const payload: AutomationDispatchRequest = {
+      automation,
+      run: updated,
+      dispatchToken: createAutomationDispatchToken(automation.id, updated.id)
+    }
     webContents.send('automations:dispatchRequested', payload)
     return updated
   }
-
-  private async requestHeadlessDispatch(
-    automation: Automation,
-    run: AutomationRun,
-    target: Extract<AutomationRunTargetResult, { ok: true }>
-  ): Promise<AutomationRun> {
-    const precheckResult =
-      run.trigger === 'scheduled' && automation.precheck
-        ? await this.runPrecheck(automation.id, run.id)
-        : null
-    if (precheckResult && !didAutomationPrecheckPass(precheckResult)) {
-      return this.store.updateAutomationRun({
-        runId: run.id,
-        status: 'skipped_precheck',
-        workspaceId: automation.workspaceId,
-        precheckResult,
-        error: formatAutomationPrecheckFailure(precheckResult)
-      })
-    }
-    try {
-      const launch = await this.headlessDispatcher!({ automation, run, target })
-      const updated = this.store.updateAutomationRun({
-        runId: run.id,
-        status: 'dispatched',
-        workspaceId: launch.workspaceId,
-        workspaceDisplayName: launch.workspaceDisplayName ?? null,
-        terminalSessionId: launch.terminalSessionId,
-        error: null
-      })
-      if (launch.completion) {
-        void launch.completion
-          .then((completion) =>
-            this.markDispatchResult({
-              runId: run.id,
-              status: completion.status,
-              workspaceId: launch.workspaceId,
-              workspaceDisplayName: launch.workspaceDisplayName ?? null,
-              terminalSessionId: launch.terminalSessionId,
-              precheckResult,
-              outputSnapshot: completion.outputSnapshot ?? null,
-              error: completion.error ?? null
-            })
-          )
-          .catch((error) =>
-            this.markDispatchResult({
-              runId: run.id,
-              status: 'dispatch_failed',
-              workspaceId: launch.workspaceId,
-              workspaceDisplayName: launch.workspaceDisplayName ?? null,
-              terminalSessionId: launch.terminalSessionId,
-              error: error instanceof Error ? error.message : String(error)
-            })
-          )
-      }
-      return updated
-    } catch (error) {
-      return this.store.updateAutomationRun({
-        runId: run.id,
-        status: 'dispatch_failed',
-        workspaceId: automation.workspaceId,
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
-  }
-}
-
-function isFinalRunStatus(status: AutomationRunStatus): boolean {
-  return (
-    status === 'completed' ||
-    status === 'dispatch_failed' ||
-    status === 'skipped_precheck' ||
-    status === 'skipped_missed' ||
-    status === 'skipped_unavailable' ||
-    status === 'skipped_needs_interactive_auth'
-  )
 }

@@ -8,11 +8,14 @@ import type {
   PersistedUIState,
   RepoHookSettings,
   WorkspaceSessionState,
-  AgentActivityDisplayMode
+  AgentActivityDisplayMode,
+  WebhookServerSettings
 } from './types'
 import { DEFAULT_STATUS_BAR_ITEMS } from './status-bar-defaults'
 import { DEFAULT_TERMINAL_FONT_WEIGHT } from './terminal-fonts'
 import { getDefaultTerminalQuickCommands } from './terminal-quick-commands'
+import { getDefaultDevRules } from './dev-rules'
+import { getDefaultHermesInstances } from './hermes-instance'
 import type { VoiceSettings } from './speech-types'
 import { cloneDefaultWorkspaceStatuses } from './workspace-statuses'
 import { TASK_PROVIDERS } from './task-providers'
@@ -31,7 +34,11 @@ import {
 
 export { DEFAULT_STATUS_BAR_ITEMS } from './status-bar-defaults'
 export {
+  COMPACT_WORKTREE_CARD_PROPERTIES,
   DEFAULT_WORKTREE_CARD_PROPERTIES,
+  TASK_WORKTREE_CARD_PROPERTIES,
+  getWorktreeCardModeProperties,
+  getWorktreeCardModeUpdates,
   normalizeWorktreeCardProperties
 } from './worktree-card-properties'
 
@@ -47,8 +54,8 @@ export function normalizeAgentActivityDisplayMode(value: unknown): AgentActivity
 
 // Why: the onboarding wizard's last step index. Centralized so backfill,
 // clamps, and UI step references all agree on the same upper bound.
-export const ONBOARDING_FINAL_STEP = 4
-export const ONBOARDING_FLOW_VERSION = 3
+export const ONBOARDING_FINAL_STEP = 5
+export const ONBOARDING_FLOW_VERSION = 4
 
 export const ORCA_BROWSER_PARTITION = 'persist:orca-browser'
 // Why: blank browser tabs must start from an inert guest URL that does not
@@ -98,6 +105,12 @@ export const getDefaultPrimarySelectionMiddleClickPaste = (
  * efficiently via virtualized line rendering.
  */
 export const RICH_MARKDOWN_MAX_SIZE_BYTES = 300 * 1024
+
+/** Default port for the inbound-webhook listener (issue #2). Chosen in the
+ *  user/registered range, unlikely to collide with common dev servers. */
+export const DEFAULT_WEBHOOK_SERVER_PORT = 8473
+export const MIN_WEBHOOK_SERVER_PORT = 1
+export const MAX_WEBHOOK_SERVER_PORT = 65535
 
 export const DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS = 1000
 export const MIN_EDITOR_AUTO_SAVE_DELAY_MS = 250
@@ -181,6 +194,18 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
     localBaseRefSuggestionDismissed: false,
     autoRenameBranchFromWork: true,
     autoRenameBranchFromWorkDefaultedOn: true,
+    submitWorkItemPromptOnLaunch: true,
+    gitlabAutoStartEnabled: false,
+    gitlabAutoStartAssignee: '',
+    gitlabAutoStartIntervalSeconds: 60,
+    orchestratorWorkingDir: null,
+    matrixEnabled: false,
+    matrixHomeserver: '',
+    matrixUserId: '',
+    matrixRoomId: '',
+    matrixForwardSystemMessages: false,
+    matrixForwardAgentStatus: false,
+    matrixForwardErrors: false,
     branchPrefix: 'git-username',
     branchPrefixCustom: '',
     enableGitHubAttribution: false,
@@ -233,11 +258,15 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
     terminalWindowsWslDistro: null,
     localAccountRuntime: 'host',
     localAccountWslDistro: null,
+    localWindowsRuntimeDefault: { kind: 'windows-host' },
     // Why: Windows users expect "PowerShell" to mean modern PowerShell when it
     // is installed, with a safe fallback to the inbox Windows PowerShell.
     terminalWindowsPowerShellImplementation: 'auto',
     terminalMouseHideWhileTyping: false,
     terminalQuickCommands: getDefaultTerminalQuickCommands(),
+    devRules: getDefaultDevRules(),
+    hermesInstances: getDefaultHermesInstances(),
+    activeHermesInstanceId: null,
     // Default false: opt-in only (matches Ghostty's default). Existing users
     // on upgrade inherit this default via persistence.ts's
     // { ...defaults.settings, ...parsed.settings } merge, so enabling
@@ -284,10 +313,13 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
     activeClaudeManagedAccountId: null,
     terminalScopeHistoryByWorktree: true,
     defaultTuiAgent: null,
+    defaultHermesInstanceId: null,
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],
     claudeAgentTeamsDefaultDisabledMigrated: true,
     skipDeleteWorktreeConfirm: false,
+    skipCloseTerminalWithRunningProcessConfirm: false,
     skipDeleteAutomationConfirm: false,
+    skipCodexRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
@@ -303,6 +335,7 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
     agentYoloDefaultsMigrated: true,
     agentStatusHooksEnabled: true,
     tabAutoGenerateTitle: false,
+    confirmClosePinnedTab: true,
     keepComputerAwakeWhileAgentsRun: false,
     // Why: 'auto' runs a layout-aware probe at boot (see
     // src/renderer/src/lib/keyboard-layout/*) that picks 'true' for US and
@@ -326,6 +359,9 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
     experimentalActivity: false,
     experimentalActivityDefaultedOffForAllUsers: true,
     experimentalTerminalAttention: false,
+    experimentalAgentHibernation: false,
+    agentHibernationIdleMs: 30 * 60 * 1000,
+    experimentalNewWorktreeCardStyle: false,
     compactWorktreeCards: false,
     experimentalWorktreeSymlinks: false,
     // Why: local desktop remains the default server until the user explicitly
@@ -357,8 +393,41 @@ export function getDefaultSettings(homedir: string): GlobalSettings {
       customAgentCommand: ''
     },
     sourceControlAi: getDefaultSourceControlAiSettings(),
-    voice: getDefaultVoiceSettings()
+    voice: getDefaultVoiceSettings(),
+    webhookServer: getDefaultWebhookServerSettings()
   }
+}
+
+export function getDefaultWebhookServerSettings(): WebhookServerSettings {
+  return {
+    enabled: false,
+    // Why: loopback-only by default so enabling automations never silently
+    // opens a LAN-reachable port. Users opt into a wider bind interface.
+    bindAddress: '127.0.0.1',
+    port: DEFAULT_WEBHOOK_SERVER_PORT
+  }
+}
+
+/** Normalize untrusted webhook-server settings: clamp the port into range and
+ *  fall back to the loopback default for a blank bind address. Missing fields
+ *  inherit from `current` (or the defaults) so a partial update never drops
+ *  the others. */
+export function normalizeWebhookServerSettings(
+  input: Partial<WebhookServerSettings> | null | undefined,
+  current?: WebhookServerSettings | null
+): WebhookServerSettings {
+  const base = current ?? getDefaultWebhookServerSettings()
+  const enabled = typeof input?.enabled === 'boolean' ? input.enabled : base.enabled
+  const bindAddressRaw =
+    typeof input?.bindAddress === 'string' ? input.bindAddress.trim() : base.bindAddress
+  const bindAddress = bindAddressRaw.length > 0 ? bindAddressRaw : '127.0.0.1'
+  const portRaw =
+    typeof input?.port === 'number' && Number.isFinite(input.port) ? input.port : base.port
+  const port = Math.min(
+    MAX_WEBHOOK_SERVER_PORT,
+    Math.max(MIN_WEBHOOK_SERVER_PORT, Math.trunc(portRaw))
+  )
+  return { enabled, bindAddress, port }
 }
 
 export function getDefaultVoiceSettings(): VoiceSettings {
@@ -396,6 +465,7 @@ export function getDefaultPersistedState(homedir: string): PersistedState {
     sparsePresetsByRepo: {},
     worktreeMeta: {},
     worktreeLineageById: {},
+    workspaceLineageByChildKey: {},
     settings: getDefaultSettings(homedir),
     ui: getDefaultUIState(),
     githubCache: { pr: {}, issue: {} },
@@ -407,6 +477,7 @@ export function getDefaultPersistedState(homedir: string): PersistedState {
     legacyPaneKeyAliasEntries: [],
     automations: [],
     automationRuns: [],
+    automationTemplates: [],
     onboarding: getDefaultOnboardingState(),
     featureInteractionTelemetryBuckets: {}
   }
@@ -421,6 +492,7 @@ export function getDefaultUIState(): PersistedUIState {
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
     rightSidebarWidth: 350,
+    markdownTocPanelWidth: 240,
     groupBy: 'repo',
     sortBy: 'recent',
     projectOrderBy: 'manual',
@@ -431,16 +503,19 @@ export function getDefaultUIState(): PersistedUIState {
     workspaceHostOrder: [],
     showSleepingWorkspaces: DEFAULT_SHOW_SLEEPING_WORKSPACES,
     hideDefaultBranchWorkspace: false,
+    hideAutomationGeneratedWorkspaces: false,
     showDotfilesByWorktree: {},
     filterRepoIds: [],
     collapsedGroups: [],
     uiZoomLevel: 0,
     editorFontZoomLevel: 0,
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
+    _worktreeCardModeDefaulted: true,
     agentActivityDisplayMode: DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
     workspaceStatuses: cloneDefaultWorkspaceStatuses(),
     workspaceBoardOpacity: 1,
     workspaceBoardColumnWidth: 308,
+    syncTaskStatusFromWorkspaceBoard: false,
     _workspaceStatusesDefaultOrderMigrated: true,
     _workspaceStatusesDefaultWorkflowMigrated: true,
     _workspaceStatusesDefaultVisualsMigrated: true,
@@ -455,6 +530,8 @@ export function getDefaultUIState(): PersistedUIState {
     setupGuideBrowserMilestoneMigrated: true,
     setupGuideBrowserMilestoneLegacyComplete: false,
     browserImportHintHidden: false,
+    mobileEmulatorTabIntroDismissed: false,
+    mobileEmulatorAgentSetupDismissed: false,
     // Why: brand-new profiles never saw recent project ordering; only upgraded
     // profiles get the one-time sidebar notice on first launch.
     projectOrderManualDefaultNoticeDismissed: true,

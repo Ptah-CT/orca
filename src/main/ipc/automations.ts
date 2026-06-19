@@ -6,6 +6,7 @@ import type {
   AutomationCreateInput,
   AutomationDispatchResult,
   AutomationPrecheckResult,
+  AutomationWebhookDelivery,
   ExternalAutomationCreateInput,
   ExternalAutomationActionInput,
   ExternalAutomationManager,
@@ -13,7 +14,9 @@ import type {
   ExternalAutomationRunsPage,
   ExternalAutomationUpdateInput,
   AutomationRun,
-  AutomationUpdateInput
+  AutomationUpdateInput,
+  UserAutomationTemplate,
+  UserAutomationTemplateInput
 } from '../../shared/automations-types'
 import {
   createExternalAutomation,
@@ -40,15 +43,15 @@ export function registerAutomationHandlers(store: Store, service: AutomationServ
     }
   )
   ipcMain.handle('automations:createExternal', (_event, input: ExternalAutomationCreateInput) => {
-    return createExternalAutomation(input)
+    return createExternalAutomation(input, store)
   })
   ipcMain.handle('automations:updateExternal', (_event, input: ExternalAutomationUpdateInput) => {
-    return updateExternalAutomation(input)
+    return updateExternalAutomation(input, store)
   })
   ipcMain.handle(
     'automations:runExternalAction',
     (_event, input: ExternalAutomationActionInput) => {
-      return runExternalAutomationAction(input)
+      return runExternalAutomationAction(input, store)
     }
   )
   ipcMain.handle(
@@ -66,6 +69,15 @@ export function registerAutomationHandlers(store: Store, service: AutomationServ
   ipcMain.handle(
     'automations:runNow',
     (_event, args: { id: string }): Promise<AutomationRun> => service.runNow(args.id)
+  )
+  ipcMain.handle(
+    'automations:ensureOrchestratorAutostart',
+    (): Automation => store.ensureOrchestratorAutostartAutomation()
+  )
+  ipcMain.handle(
+    'automations:triggerForWorkItem',
+    (_event, args: { id: string; delivery: AutomationWebhookDelivery }): Promise<AutomationRun> =>
+      service.triggerForWorkItem(args.id, args.delivery)
   )
   ipcMain.handle(
     'automations:runPrecheck',
@@ -87,5 +99,21 @@ export function registerAutomationHandlers(store: Store, service: AutomationServ
   )
   ipcMain.handle('automations:rendererReady', (): void => {
     service.setRendererReady()
+  })
+  ipcMain.handle('automations:listTemplates', (): UserAutomationTemplate[] =>
+    store.listAutomationTemplates()
+  )
+  ipcMain.handle(
+    'automations:createTemplate',
+    (_event, input: UserAutomationTemplateInput): UserAutomationTemplate =>
+      store.createAutomationTemplate(input)
+  )
+  ipcMain.handle(
+    'automations:updateTemplate',
+    (_event, args: { id: string; input: UserAutomationTemplateInput }): UserAutomationTemplate =>
+      store.updateAutomationTemplate(args.id, args.input)
+  )
+  ipcMain.handle('automations:deleteTemplate', (_event, args: { id: string }): void => {
+    store.deleteAutomationTemplate(args.id)
   })
 }

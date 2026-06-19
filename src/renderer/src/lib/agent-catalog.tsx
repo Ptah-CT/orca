@@ -75,6 +75,13 @@ export const getAgentCatalog = createLocalizedCatalog((): AgentCatalogEntry[] =>
     homepageUrl: 'https://opencode.ai/docs/cli/'
   },
   {
+    id: 'ante',
+    label: translate('auto.lib.agent.catalog.da41abbdd4', 'Ante'),
+    cmd: 'ante',
+    faviconDomain: 'antigma.ai',
+    homepageUrl: 'https://github.com/AntigmaLabs/ante-preview'
+  },
+  {
     id: 'pi',
     label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
     cmd: 'pi',
@@ -257,6 +264,13 @@ export const getAgentCatalog = createLocalizedCatalog((): AgentCatalogEntry[] =>
     cmd: 'openclaw',
     faviconDomain: 'openclaw.ai',
     homepageUrl: 'https://github.com/openclaw/openclaw'
+  },
+  {
+    id: 'mimo',
+    label: translate('auto.lib.agent.catalog.a16bf697d3', 'MiMo'),
+    cmd: 'mimo',
+    faviconDomain: 'mimo.xiaomi.com',
+    homepageUrl: 'https://github.com/XiaomiMiMo/MiMo-Code'
   }
 ])
 

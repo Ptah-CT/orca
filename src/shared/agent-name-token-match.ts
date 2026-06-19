@@ -24,7 +24,9 @@ export const AGENT_NAMES = [
   'opencode',
   'openclaw',
   'aider',
-  'grok'
+  'grok',
+  'mimo',
+  'devin'
 ]
 
 // Why: Windows agent titles can surface launcher process names such as

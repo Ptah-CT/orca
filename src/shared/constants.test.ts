@@ -1,5 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { getDefaultPrimarySelectionMiddleClickPaste, getDefaultSettings } from './constants'
+import {
+  getDefaultNotificationSettings,
+  getDefaultPrimarySelectionMiddleClickPaste,
+  getDefaultSettings,
+  MAX_WEBHOOK_SERVER_PORT,
+  normalizeWebhookServerSettings
+} from './constants'
+
+describe('normalizeWebhookServerSettings', () => {
+  it('defaults to loopback, disabled', () => {
+    expect(getDefaultSettings('/tmp').webhookServer).toEqual({
+      enabled: false,
+      bindAddress: '127.0.0.1',
+      port: 8473
+    })
+  })
+
+  it('clamps the port into the valid range', () => {
+    expect(normalizeWebhookServerSettings({ port: 0 }).port).toBe(1)
+    expect(normalizeWebhookServerSettings({ port: 999_999 }).port).toBe(MAX_WEBHOOK_SERVER_PORT)
+    expect(normalizeWebhookServerSettings({ port: 8473.9 }).port).toBe(8473)
+  })
+
+  it('falls back to loopback for a blank bind address', () => {
+    expect(normalizeWebhookServerSettings({ bindAddress: '   ' }).bindAddress).toBe('127.0.0.1')
+  })
+
+  it('merges partial updates onto current', () => {
+    const current = { enabled: true, bindAddress: '0.0.0.0', port: 9000 }
+    expect(normalizeWebhookServerSettings({ port: 9100 }, current)).toEqual({
+      enabled: true,
+      bindAddress: '0.0.0.0',
+      port: 9100
+    })
+  })
+})
 
 describe('getDefaultSettings', () => {
   it('uses platform-consistent separators for the default workspace directory', () => {
@@ -31,8 +66,16 @@ describe('getDefaultSettings', () => {
     expect(getDefaultSettings('/tmp').terminalUseSeparateLightTheme).toBe(true)
   })
 
+  it('asks before closing terminals with running processes by default', () => {
+    expect(getDefaultSettings('/tmp').skipCloseTerminalWithRunningProcessConfirm).toBe(false)
+  })
+
   it('uses system language by default', () => {
     expect(getDefaultSettings('/tmp').uiLanguage).toBe('system')
+  })
+
+  it('confirms before closing pinned tabs by default', () => {
+    expect(getDefaultSettings('/tmp').confirmClosePinnedTab).toBe(true)
   })
 
   it('enables Source Control AI by default without pinning a separate agent', () => {
@@ -55,6 +98,17 @@ describe('getDefaultSettings', () => {
 
   it('keeps compact worktree cards disabled by default', () => {
     expect(getDefaultSettings('/tmp').compactWorktreeCards).toBe(false)
+  })
+
+  it('defaults local Windows projects to the host runtime', () => {
+    expect(getDefaultSettings('/tmp').localWindowsRuntimeDefault).toEqual({
+      kind: 'windows-host'
+    })
+  })
+
+  it('suppresses notifications for the focused worktree by default for new users', () => {
+    expect(getDefaultNotificationSettings().suppressWhenFocused).toBe(true)
+    expect(getDefaultSettings('/tmp').notifications.suppressWhenFocused).toBe(true)
   })
 
   it('defaults agent launch args to yolo mode where the CLI supports it', () => {

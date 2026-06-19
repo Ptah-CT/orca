@@ -8,6 +8,8 @@ import { homedir } from 'os'
 import { isAbsolute, join, relative, resolve, sep } from 'path'
 import { promisify } from 'util'
 import type { RelayDispatcher } from './dispatcher'
+import { buildCommandLookupSpec, hasAbsoluteCommandPath } from './preflight-handler'
+import { buildRelayCommandEnv } from './relay-command-env'
 
 const execFileAsync = promisify(execFile)
 const requireOptional = createRequire(__filename)
@@ -88,17 +90,49 @@ export class ExternalAutomationsHandler {
     this.dispatcher.onRequest('externalAutomations.act', (params) => this.runAction(params))
   }
 
+  /** Resolve the CLI command for a provider request (issue #12): the host may
+   *  pass a per-instance `command` (a wrapper path not on the remote PATH);
+   *  otherwise fall back to the bare provider name. Older hosts omit it. */
+  private resolveProviderCommand(
+    provider: ExternalProvider,
+    params?: Record<string, unknown>
+  ): string {
+    const custom = typeof params?.command === 'string' ? params.command.trim() : ''
+    return custom || provider
+  }
+
   private async isCommandAvailable(command: string): Promise<boolean> {
-    const finder = process.platform === 'win32' ? 'where' : 'which'
+    // Why (issue #14): SSH exec channels give the relay a minimal PATH without
+    // .profile/.zprofile sourced, so a bare `which` misses Hermes installed via
+    // brew/nvm/cargo/pipx/~/.local/bin even though the user's PTY sessions see
+    // it. Mirror the preflight login-shell probe so detection matches what the
+    // terminals — and runProviderCommand below — actually resolve.
     try {
-      await execFileAsync(finder, [command], {
+      const spec = buildCommandLookupSpec(command, process.platform)
+      const { stdout } = await execFileAsync(spec.file, spec.args, {
         encoding: 'utf-8',
-        timeout: 5000
+        env: buildRelayCommandEnv(),
+        timeout: 5000,
+        ...(spec.windowsHide ? { windowsHide: true } : {})
       })
-      return true
+      return hasAbsoluteCommandPath(stdout, process.platform)
     } catch {
       return false
     }
+  }
+
+  /** Run a provider CLI command resolving against the user's full PATH (issue
+   *  #14). POSIX hosts run through a login shell so PATH matches detection and
+   *  the PTY sessions; Windows OpenSSH hosts have no /bin/sh, so exec directly
+   *  with the PATH-augmented relay env. */
+  private async runProviderCommand(command: string, args: string[]): Promise<void> {
+    const spec = buildProviderRunSpec(command, args, process.platform)
+    await execFileAsync(spec.file, spec.args, {
+      encoding: 'utf-8',
+      env: buildRelayCommandEnv(),
+      timeout: 30_000,
+      ...(spec.windowsHide ? { windowsHide: true } : {})
+    })
   }
 
   private async readJobs(provider: ExternalProvider): Promise<unknown[]> {
@@ -824,7 +858,7 @@ export class ExternalAutomationsHandler {
   }> {
     const provider = params?.provider === 'openclaw' ? 'openclaw' : 'hermes'
     const [commandAvailable, jobsResult] = await Promise.allSettled([
-      this.isCommandAvailable(provider),
+      this.isCommandAvailable(this.resolveProviderCommand(provider, params)),
       this.readJobs(provider)
     ])
     const jobs = jobsResult.status === 'fulfilled' ? jobsResult.value : []
@@ -891,11 +925,8 @@ export class ExternalAutomationsHandler {
     }
   }
 
-  private async runHermesCronCommand(args: string[]): Promise<void> {
-    await execFileAsync('hermes', args, {
-      encoding: 'utf-8',
-      timeout: 30_000
-    })
+  private async runHermesCronCommand(command: string, args: string[]): Promise<void> {
+    await this.runProviderCommand(command, args)
   }
 
   private async createJob(params: Record<string, unknown> = {}): Promise<{ ok: true }> {
@@ -913,7 +944,7 @@ export class ExternalAutomationsHandler {
     if (input.workdir) {
       args.push('--workdir', input.workdir)
     }
-    await this.runHermesCronCommand(args)
+    await this.runHermesCronCommand(this.resolveProviderCommand('hermes', params), args)
     this.clearHermesRunCountCache()
     return { ok: true }
   }
@@ -938,7 +969,7 @@ export class ExternalAutomationsHandler {
     if (input.workdir) {
       args.push('--workdir', input.workdir)
     }
-    await this.runHermesCronCommand(args)
+    await this.runHermesCronCommand(this.resolveProviderCommand('hermes', params), args)
     this.clearHermesRunCountCache(jobId)
     return { ok: true }
   }
@@ -953,15 +984,38 @@ export class ExternalAutomationsHandler {
     if (typeof jobId !== 'string' || !EXTERNAL_JOB_ID_PATTERN.test(jobId)) {
       throw new Error('Invalid external automation job ID.')
     }
-    const command =
+    const cronAction =
       provider === 'hermes' ? this.hermesCommand(action) : this.openClawCommand(action)
-    await execFileAsync(provider, ['cron', command, jobId], {
-      encoding: 'utf-8',
-      timeout: 30_000
-    })
+    await this.runProviderCommand(this.resolveProviderCommand(provider, params), [
+      'cron',
+      cronAction,
+      jobId
+    ])
     if (provider === 'hermes') {
       this.clearHermesRunCountCache(jobId)
     }
     return { ok: true }
+  }
+}
+
+/** Resolve how to spawn a provider CLI per platform (issue #14). POSIX wraps in
+ *  a login shell so PATH matches detection + PTY sessions, passing the command
+ *  and args as positional params to a fixed `exec "$0" "$@"` (no interpolation —
+ *  injection-safe even for free-text create/update args). Windows runs the
+ *  binary directly with no shell so Node applies standard argument quoting;
+ *  `shell: true` would leave those args unescaped. Exported as a pure function
+ *  so tests cover both platforms without mutating `process.platform`. */
+export function buildProviderRunSpec(
+  command: string,
+  args: string[],
+  platform: NodeJS.Platform
+): { file: string; args: string[]; windowsHide: boolean } {
+  if (platform === 'win32') {
+    return { file: command, args, windowsHide: true }
+  }
+  return {
+    file: '/bin/sh',
+    args: ['-lc', 'exec "$0" "$@"', command, ...args],
+    windowsHide: false
   }
 }

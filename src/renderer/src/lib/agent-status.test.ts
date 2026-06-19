@@ -232,6 +232,13 @@ describe('detectAgentStatusFromTitle', () => {
     expect(detectAgentStatusFromTitle('Hermes working')).toBe('working')
   })
 
+  it('classifies synthesized Devin titles', () => {
+    expect(detectAgentStatusFromTitle('⠋ Devin')).toBe('working')
+    expect(detectAgentStatusFromTitle('Devin ready')).toBe('idle')
+    expect(detectAgentStatusFromTitle('Devin - action required')).toBe('permission')
+    expect(detectAgentStatusFromTitle('Devin working')).toBe('working')
+  })
+
   it('does not treat Factory Droid native needs-input titles as completion', () => {
     expect(detectAgentStatusFromTitle('Factory Droid needs input')).toBeNull()
     expect(detectAgentStatusFromTitle('Factory Droid needs your input')).toBeNull()
@@ -426,10 +433,14 @@ describe('getAgentLabel', () => {
     expect(getAgentLabel('Antigravity running')).toBe('Antigravity')
     expect(getAgentLabel('agy working')).toBe('Antigravity')
     expect(getAgentLabel('Grok running')).toBe('Grok')
+    expect(getAgentLabel('MiMo running')).toBe('MiMo')
+    expect(getAgentLabel('⠋ MiMo')).toBe('MiMo')
     expect(getAgentLabel('⠋ Droid')).toBe('Droid')
     expect(getAgentLabel('Droid ready')).toBe('Droid')
     expect(getAgentLabel('⠋ Hermes')).toBe('Hermes')
     expect(getAgentLabel('Hermes ready')).toBe('Hermes')
+    expect(getAgentLabel('⠋ Devin')).toBe('Devin')
+    expect(getAgentLabel('Devin ready')).toBe('Devin')
   })
 
   it('does not label the Claude agents management title', () => {
@@ -456,6 +467,7 @@ describe('getAgentLabel', () => {
     expect(getAgentLabel('~/projects/codex-scratch')).toBeNull()
     expect(getAgentLabel('~/cursor-rules')).toBeNull()
     expect(getAgentLabel('grok-fixtures')).toBeNull()
+    expect(getAgentLabel('devin-fixtures')).toBeNull()
     expect(getAgentLabel('aider-config')).toBeNull()
   })
 
@@ -465,6 +477,7 @@ describe('getAgentLabel', () => {
     expect(getAgentLabel('openclaude.cmd')).toBe('OpenClaude')
     expect(getAgentLabel('⠋ Codex')).toBe('Codex')
     expect(getAgentLabel('Aider idle')).toBe('Aider')
+    expect(getAgentLabel('Devin working')).toBe('Devin')
   })
 })
 
@@ -800,6 +813,10 @@ describe('formatAgentTypeLabel', () => {
     expect(formatAgentTypeLabel('antigravity')).toBe('Antigravity')
   })
 
+  it("maps 'mimo' to 'MiMo'", () => {
+    expect(formatAgentTypeLabel('mimo')).toBe('MiMo')
+  })
+
   it("maps 'cursor' to 'Cursor'", () => {
     expect(formatAgentTypeLabel('cursor')).toBe('Cursor')
   })
@@ -810,6 +827,10 @@ describe('formatAgentTypeLabel', () => {
 
   it("maps 'command-code' to 'Command Code'", () => {
     expect(formatAgentTypeLabel('command-code')).toBe('Command Code')
+  })
+
+  it("maps 'ante' to 'Ante'", () => {
+    expect(formatAgentTypeLabel('ante')).toBe('Ante')
   })
 
   it('passes through arbitrary custom agent names as-is', () => {
@@ -834,7 +855,9 @@ describe('agentTypeToIconAgent', () => {
     expect(agentTypeToIconAgent('claude')).toBe('claude')
     expect(agentTypeToIconAgent('openclaude')).toBe('openclaude')
     expect(agentTypeToIconAgent('antigravity')).toBe('antigravity')
+    expect(agentTypeToIconAgent('mimo')).toBe('mimo')
     expect(agentTypeToIconAgent('command-code')).toBe('command-code')
+    expect(agentTypeToIconAgent('ante')).toBe('ante')
   })
 
   it('returns null for arbitrary non-iconable strings', () => {

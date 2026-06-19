@@ -51,10 +51,16 @@ import type {
   ExternalAutomationRun,
   AutomationPrecheck,
   AutomationRun,
-  AutomationUpdateInput
+  AutomationUpdateInput,
+  UserAutomationTemplate,
+  WebhookServerEndpoint
 } from '../../../../shared/automations-types'
 import { getAutomationRunRepoId } from '../../../../shared/automation-run-identity'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../../shared/execution-host'
+import {
+  getLocalExecutionHostLabel,
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../shared/execution-host'
 import { getHostDisplayLabelOverrides } from '../../../../shared/host-setting-overrides'
 import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
 import type { PreflightStatus } from '../../../../preload/api-types'
@@ -97,6 +103,16 @@ import {
 import { AutomationRunPageFrame } from './AutomationRunPageFrame'
 import { AutomationRunHistory } from './AutomationRunHistory'
 import { getAutomationTemplates, type AutomationTemplate } from './automation-templates'
+import {
+  EMPTY_AGENT_CONFIG_DRAFT_FIELDS,
+  agentConfigToDraftFields,
+  draftToAgentConfig
+} from './automation-agent-config-draft'
+import {
+  applyUserTemplateToDraft,
+  draftToUserTemplateInput
+} from './automation-user-template-draft'
+import { AutomationTemplateSaveDialog } from './AutomationTemplateSaveDialog'
 import { getAutomationTargetAvailability } from './automation-target-availability'
 import { buildAutomationRunContextForRepo } from './automation-run-context'
 import {
@@ -112,7 +128,10 @@ import {
 import {
   createAutomationForTarget,
   deleteAutomationForTarget,
+  type AutomationHostTarget,
   getAutomationListTarget,
+  getAutomationOwnerTarget,
+  getAutomationTargetFromHostId,
   listAutomationRunsForTarget,
   listAutomationsForTarget,
   runAutomationNowForTarget,
@@ -147,6 +166,10 @@ type SelectedExternalRunPage = {
   manager: ExternalAutomationManager
   job: ExternalAutomationJob
   run: ExternalAutomationRun
+}
+
+function getAutomationHostTargetKey(target: AutomationHostTarget): string {
+  return target.kind === 'environment' ? `environment:${target.environmentId}` : 'local'
 }
 
 function getDefaultWorktree(worktrees: readonly Worktree[]): Worktree | null {
@@ -349,6 +372,8 @@ export default function AutomationsPage(): React.JSX.Element {
   )
   const selectedId = useAppStore((s) => s.selectedAutomationId)
   const setSelectedId = useAppStore((s) => s.setSelectedAutomationId)
+  const pendingAutomationRunNavigation = useAppStore((s) => s.pendingAutomationRunNavigation)
+  const setPendingAutomationRunNavigation = useAppStore((s) => s.setPendingAutomationRunNavigation)
   const repoMap = useRepoMap()
   const worktreeMap = useWorktreeMap()
   const enabledAgents = filterEnabledTuiAgents(AGENTS, settings?.disabledTuiAgents)
@@ -361,6 +386,7 @@ export default function AutomationsPage(): React.JSX.Element {
 
   const [automations, setAutomations] = useState<Automation[]>([])
   const [runs, setRuns] = useState<AutomationRun[]>([])
+  const [automationHostTargetKey, setAutomationHostTargetKey] = useState<string | null>(null)
   const [selectedAutomationRuns, setSelectedAutomationRuns] = useState<{
     automationId: string | null
     runs: AutomationRun[]
@@ -375,6 +401,7 @@ export default function AutomationsPage(): React.JSX.Element {
   const [createOpen, setCreateOpen] = useState(false)
   const [createTarget, setCreateTarget] = useState<AutomationCreateTarget>('orca')
   const [editingAutomationId, setEditingAutomationId] = useState<string | null>(null)
+  const [webhookEndpoint, setWebhookEndpoint] = useState<WebhookServerEndpoint | null>(null)
   const [relativeNow, setRelativeNow] = useState(Date.now())
   const [activePaneTab, setActivePaneTab] = useState<AutomationPaneTab>('overview')
   const [selectedAutomationRunPageId, setSelectedAutomationRunPageId] = useState<string | null>(
@@ -439,8 +466,124 @@ export default function AutomationsPage(): React.JSX.Element {
     dayOfWeek: '1',
     customSchedule: '',
     missedRunGraceMinutes: '720',
-    scheduleWarning: null
+    scheduleWarning: null,
+    scheduleEnabled: true,
+    webhookEnabled: false,
+    webhookSecretMode: 'none',
+    webhookSecret: '',
+    ...EMPTY_AGENT_CONFIG_DRAFT_FIELDS
   })
+  const [userTemplates, setUserTemplates] = useState<UserAutomationTemplate[]>([])
+  const [templateSaveOpen, setTemplateSaveOpen] = useState(false)
+  // Why: when set, the next template save updates this template in place rather
+  // than creating a new one (the "edit template" flow).
+  const [editingTemplate, setEditingTemplate] = useState<UserAutomationTemplate | null>(null)
+
+  const refreshUserTemplates = useCallback(async (): Promise<void> => {
+    try {
+      setUserTemplates(await window.api.automations.listTemplates())
+    } catch {
+      // Non-fatal: templates are an optional convenience; keep the last list.
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshUserTemplates()
+  }, [refreshUserTemplates])
+
+  const applyUserTemplate = useCallback((template: UserAutomationTemplate): void => {
+    setDraft((current) => applyUserTemplateToDraft(current, template))
+  }, [])
+
+  const editUserTemplate = useCallback((template: UserAutomationTemplate): void => {
+    setDraft((current) => applyUserTemplateToDraft(current, template))
+    setEditingTemplate(template)
+  }, [])
+
+  const deleteUserTemplate = useCallback(
+    async (id: string): Promise<void> => {
+      try {
+        await window.api.automations.deleteTemplate({ id })
+        setEditingTemplate((current) => (current?.id === id ? null : current))
+        await refreshUserTemplates()
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'auto.components.automations.AutomationsPage.templateDeleteFailed',
+                'Could not delete the template.'
+              )
+        )
+      }
+    },
+    [refreshUserTemplates]
+  )
+
+  const handleSaveTemplate = useCallback(
+    async (label: string, description: string): Promise<void> => {
+      try {
+        const input = draftToUserTemplateInput(draft, label, description)
+        await (editingTemplate
+          ? window.api.automations.updateTemplate({ id: editingTemplate.id, input })
+          : window.api.automations.createTemplate(input))
+        await refreshUserTemplates()
+        setTemplateSaveOpen(false)
+        setEditingTemplate(null)
+        toast.success(
+          translate('auto.components.automations.AutomationsPage.templateSaved', 'Template saved.')
+        )
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'auto.components.automations.AutomationsPage.templateSaveFailed',
+                'Could not save the template.'
+              )
+        )
+      }
+    },
+    [draft, editingTemplate, refreshUserTemplates]
+  )
+
+  // Why: refresh the live webhook listener state whenever the editor opens so
+  // the dialog can show the reachable URL (or explain why it isn't up yet).
+  useEffect(() => {
+    if (!createOpen) {
+      return
+    }
+    let cancelled = false
+    void window.api.automations
+      .getWebhookEndpoint()
+      .then((endpoint) => {
+        if (!cancelled) {
+          setWebhookEndpoint(endpoint)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWebhookEndpoint(null)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [createOpen])
+
+  const generateWebhookSecret = useCallback(async (): Promise<void> => {
+    try {
+      const secret = await window.api.automations.generateWebhookSecret()
+      setDraft((current) => ({ ...current, webhookSecret: secret }))
+    } catch {
+      toast.error(
+        translate(
+          'auto.components.automations.AutomationsPage.c31810054d',
+          'Could not generate a secret.'
+        )
+      )
+    }
+  }, [])
 
   const externalAutomationEntries = useMemo<ExternalAutomationListEntry[]>(
     () =>
@@ -474,7 +617,9 @@ export default function AutomationsPage(): React.JSX.Element {
     (automations.length === 0 ? (externalAutomationEntries[0] ?? null) : null)
   const selected =
     selectedExternal === null
-      ? (automations.find((automation) => automation.id === selectedId) ?? automations[0] ?? null)
+      ? selectedId
+        ? (automations.find((automation) => automation.id === selectedId) ?? null)
+        : (automations[0] ?? null)
       : null
   const runsWithWorkspaceNames = useMemo(
     () =>
@@ -511,9 +656,10 @@ export default function AutomationsPage(): React.JSX.Element {
     selected && selectedAutomationRuns.automationId === selected.id
       ? selectedAutomationRunsWithWorkspaceNames
       : runsWithWorkspaceNames
-  const selectedRuns = selected
-    ? selectedRunsSource.filter((run) => run.automationId === selected.id)
-    : []
+  const selectedRuns = useMemo(
+    () => (selected ? selectedRunsSource.filter((run) => run.automationId === selected.id) : []),
+    [selected, selectedRunsSource]
+  )
   const selectedAutomationRunPage = selectedAutomationRunPageId
     ? (selectedRuns.find((run) => run.id === selectedAutomationRunPageId) ?? null)
     : null
@@ -530,6 +676,72 @@ export default function AutomationsPage(): React.JSX.Element {
       }
     }
   }, [worktreeMap])
+  useEffect(() => {
+    if (!pendingAutomationRunNavigation || isLoading) {
+      return
+    }
+    const pending = pendingAutomationRunNavigation
+    const pendingTargetKey = getAutomationHostTargetKey(
+      getAutomationTargetFromHostId(pending.hostId)
+    )
+    if (automationHostTargetKey !== pendingTargetKey) {
+      return
+    }
+    const pendingAutomation = automations.find(
+      (automation) => automation.id === pending.automationId
+    )
+    if (!pendingAutomation) {
+      // Why: stale provenance should not silently select the first automation.
+      setSelectedId(pending.automationId)
+      setSelectedAutomationRunPageId(null)
+      setPendingAutomationRunNavigation(null)
+      toast.message(
+        translate(
+          'auto.components.automations.AutomationsPage.pendingAutomationMissing',
+          'Automation no longer available.'
+        )
+      )
+      return
+    }
+    if (selectedId !== pending.automationId) {
+      setSelectedId(pending.automationId)
+      return
+    }
+    if (!pending.runId) {
+      setActivePaneTab('overview')
+      setSelectedAutomationRunPageId(null)
+      setPendingAutomationRunNavigation(null)
+      return
+    }
+    if (selectedAutomationRuns.automationId !== pending.automationId) {
+      return
+    }
+    setActivePaneTab('runs')
+    const pendingRun = selectedRuns.find((run) => run.id === pending.runId)
+    if (pendingRun) {
+      setSelectedAutomationRunPageId(pending.runId)
+      setPendingAutomationRunNavigation(null)
+      return
+    }
+    setSelectedAutomationRunPageId(null)
+    setPendingAutomationRunNavigation(null)
+    toast.message(
+      translate(
+        'auto.components.automations.AutomationsPage.pendingAutomationRunMissing',
+        'Run history no longer available.'
+      )
+    )
+  }, [
+    automations,
+    automationHostTargetKey,
+    isLoading,
+    pendingAutomationRunNavigation,
+    selectedAutomationRuns.automationId,
+    selectedId,
+    selectedRuns,
+    setPendingAutomationRunNavigation,
+    setSelectedId
+  ])
   const activeTerminalTabIds = useMemo(() => {
     const ids = new Set<string>()
     for (const tabs of Object.values(unifiedTabsByWorktree)) {
@@ -744,13 +956,13 @@ export default function AutomationsPage(): React.JSX.Element {
             ?.name ?? parsed.environmentId
         )
       }
-      return 'Local Mac'
+      return getLocalExecutionHostLabel()
     },
     [runtimeEnvironments, sshTargetLabels]
   )
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
   const hostLabelById = useMemo(() => {
-    const labels = new Map<string, string>([['local', 'Local Mac']])
+    const labels = new Map<string, string>([['local', getLocalExecutionHostLabel()]])
     for (const [targetId, label] of sshTargetLabels) {
       labels.set(`ssh:${encodeURIComponent(targetId)}`, label)
     }
@@ -786,7 +998,10 @@ export default function AutomationsPage(): React.JSX.Element {
 
   const refresh = useCallback(async () => {
     setIsLoading(true)
-    const automationHostTarget = getAutomationListTarget(settings)
+    const pendingNavigation = useAppStore.getState().pendingAutomationRunNavigation
+    const automationHostTarget = pendingNavigation
+      ? getAutomationTargetFromHostId(pendingNavigation.hostId)
+      : getAutomationListTarget(settings)
     try {
       const [nextAutomations, nextRuns, nextExternalManagers] = await Promise.all([
         listAutomationsForTarget(automationHostTarget),
@@ -797,26 +1012,44 @@ export default function AutomationsPage(): React.JSX.Element {
       const hasCurrentSelection = nextAutomations.some(
         (automation) => automation.id === currentSelectedId
       )
-      const nextSelectedId = hasCurrentSelection
-        ? currentSelectedId
-        : (nextAutomations[0]?.id ?? null)
+      let nextSelectedId: string | null
+      if (hasCurrentSelection) {
+        nextSelectedId = currentSelectedId
+      } else if (pendingNavigation) {
+        nextSelectedId = pendingNavigation.automationId
+      } else {
+        nextSelectedId = nextAutomations[0]?.id ?? null
+      }
       const nextSelectedRuns = nextSelectedId
         ? await listAutomationRunsForTarget(automationHostTarget, nextSelectedId)
         : []
       setAutomations(nextAutomations)
       setRuns(nextRuns)
+      setAutomationHostTargetKey(getAutomationHostTargetKey(automationHostTarget))
       setSelectedAutomationRuns({
         automationId: nextSelectedId,
         runs: nextSelectedRuns
       })
       setExternalManagers(nextExternalManagers)
-      if (!hasCurrentSelection) {
+      if (!hasCurrentSelection && !pendingNavigation) {
         selectAutomationId(nextAutomations[0]?.id ?? null)
       }
     } finally {
       setIsLoading(false)
     }
   }, [selectAutomationId, settings])
+
+  useEffect(() => {
+    if (!pendingAutomationRunNavigation || isLoading) {
+      return
+    }
+    const pendingTargetKey = getAutomationHostTargetKey(
+      getAutomationTargetFromHostId(pendingAutomationRunNavigation.hostId)
+    )
+    if (automationHostTargetKey !== pendingTargetKey) {
+      void refresh()
+    }
+  }, [automationHostTargetKey, isLoading, pendingAutomationRunNavigation, refresh])
 
   const hydratePersistedUIState = useCallback(async (): Promise<void> => {
     useAppStore.getState().hydratePersistedUI(await window.api.ui.get())
@@ -839,17 +1072,22 @@ export default function AutomationsPage(): React.JSX.Element {
       return
     }
     let cancelled = false
-    void listAutomationRunsForTarget(getAutomationListTarget(settings), automationId).then(
-      (nextRuns) => {
-        if (!cancelled) {
-          setSelectedAutomationRuns({ automationId, runs: nextRuns })
-        }
+    const target =
+      pendingAutomationRunNavigation?.automationId === automationId &&
+      pendingAutomationRunNavigation.hostId
+        ? getAutomationTargetFromHostId(pendingAutomationRunNavigation.hostId)
+        : selected
+          ? getAutomationOwnerTarget(selected)
+          : getAutomationListTarget(settings)
+    void listAutomationRunsForTarget(target, automationId).then((nextRuns) => {
+      if (!cancelled) {
+        setSelectedAutomationRuns({ automationId, runs: nextRuns })
       }
-    )
+    })
     return () => {
       cancelled = true
     }
-  }, [selected?.id, runs, settings])
+  }, [pendingAutomationRunNavigation, selected, selected?.id, runs, settings])
 
   useEffect(() => {
     const onAutomationsChanged = (): void => {
@@ -988,6 +1226,7 @@ export default function AutomationsPage(): React.JSX.Element {
     const target = getDefaultTarget()
     setEditingAutomationId(null)
     setEditingExternalTarget(null)
+    setEditingTemplate(null)
     setCreateTarget('orca')
     const baseDraft: AutomationDraft = {
       name: '',
@@ -1005,7 +1244,12 @@ export default function AutomationsPage(): React.JSX.Element {
       dayOfWeek: '1',
       customSchedule: '',
       missedRunGraceMinutes: '720',
-      scheduleWarning: null
+      scheduleWarning: null,
+      scheduleEnabled: true,
+      webhookEnabled: false,
+      webhookSecretMode: 'none',
+      webhookSecret: '',
+      ...EMPTY_AGENT_CONFIG_DRAFT_FIELDS
     }
     const nextDraft = template
       ? {
@@ -1028,6 +1272,7 @@ export default function AutomationsPage(): React.JSX.Element {
   const openEditDialog = async (automation: Automation): Promise<void> => {
     const requestId = (editRequestRef.current += 1)
     setEditingExternalTarget(null)
+    setEditingTemplate(null)
     setCreateTarget('orca')
     let latest = automation
     try {
@@ -1062,7 +1307,12 @@ export default function AutomationsPage(): React.JSX.Element {
       scheduleWarning:
         schedule || hasCustomSchedule
           ? null
-          : 'This automation has an unsupported saved schedule. Pick a supported schedule before saving changes.'
+          : 'This automation has an unsupported saved schedule. Pick a supported schedule before saving changes.',
+      scheduleEnabled: latest.scheduleEnabled !== false,
+      webhookEnabled: latest.webhook?.enabled ?? false,
+      webhookSecretMode: latest.webhook?.secretMode ?? 'none',
+      webhookSecret: latest.webhook?.secret ?? '',
+      ...agentConfigToDraftFields(latest.agentConfig)
     }
     setDraft(nextDraft)
     setDraftAtOpen(nextDraft)
@@ -1108,7 +1358,12 @@ export default function AutomationsPage(): React.JSX.Element {
       missedRunGraceMinutes: '720',
       scheduleWarning: hasCustomSchedule
         ? null
-        : 'This Hermes automation has an unsupported saved schedule. Pick a supported schedule before saving changes.'
+        : 'This Hermes automation has an unsupported saved schedule. Pick a supported schedule before saving changes.',
+      scheduleEnabled: true,
+      webhookEnabled: false,
+      webhookSecretMode: 'none',
+      webhookSecret: '',
+      ...EMPTY_AGENT_CONFIG_DRAFT_FIELDS
     }
     setEditingAutomationId(null)
     setEditingExternalTarget({ manager, job })
@@ -1326,11 +1581,33 @@ export default function AutomationsPage(): React.JSX.Element {
           // Keep the in-memory automation as a fallback if the refresh fails.
         }
       }
+      // Why: webhook config is an Orca-only trigger; Hermes jobs ignore it.
+      const webhookConfig =
+        createTarget === 'orca'
+          ? {
+              enabled: draft.webhookEnabled,
+              secretMode: draft.webhookSecretMode,
+              secret: draft.webhookSecret.trim() || null
+            }
+          : undefined
+      // Why: a verifying mode with no secret would silently fall back to no
+      // verification; surface it instead of saving an unauthenticated webhook.
+      if (webhookConfig?.enabled && webhookConfig.secretMode !== 'none' && !webhookConfig.secret) {
+        toast.error(
+          translate(
+            'auto.components.automations.AutomationsPage.42677009ba',
+            'Add a secret for token or HMAC verification, or choose No verification.'
+          )
+        )
+        return
+      }
+      const agentConfig = draftToAgentConfig(draft)
       const updates: AutomationUpdateInput = {
         name: draft.name,
         prompt: draft.prompt,
         precheck,
         agentId: draft.agentId,
+        agentConfig,
         runContext,
         projectId: draft.projectId,
         workspaceMode: draft.workspaceMode,
@@ -1338,7 +1615,9 @@ export default function AutomationsPage(): React.JSX.Element {
         baseBranch: draft.baseBranch.trim() || null,
         reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession,
         timezone,
-        missedRunGraceMinutes
+        missedRunGraceMinutes,
+        scheduleEnabled: draft.scheduleEnabled,
+        ...(webhookConfig ? { webhook: webhookConfig } : {})
       }
       if (!currentAutomation || currentAutomation.rrule !== rrule) {
         // Why: non-schedule edits should not reset dtstart or move nextRunAt.
@@ -1357,6 +1636,7 @@ export default function AutomationsPage(): React.JSX.Element {
             prompt: draft.prompt,
             precheck,
             agentId: draft.agentId,
+            agentConfig,
             runContext,
             projectId: draft.projectId,
             workspaceMode: draft.workspaceMode,
@@ -1366,7 +1646,9 @@ export default function AutomationsPage(): React.JSX.Element {
             timezone,
             rrule,
             dtstart: now,
-            missedRunGraceMinutes
+            missedRunGraceMinutes,
+            scheduleEnabled: draft.scheduleEnabled,
+            ...(webhookConfig ? { webhook: webhookConfig } : {})
           })
       if (!editingAutomationId) {
         await hydratePersistedUIState()
@@ -1872,13 +2154,36 @@ export default function AutomationsPage(): React.JSX.Element {
         worktrees={worktrees}
         settings={settings}
         draft={draft}
+        automationId={editingAutomationId}
+        webhookEndpoint={webhookEndpoint}
         onProjectChange={handleProjectChange}
         getRepoHostLabel={getAutomationRepoHostLabel}
         onCreateTargetChange={handleCreateTargetChange}
-        onOpenChange={setCreateOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open)
+          if (!open) {
+            setEditingTemplate(null)
+          }
+        }}
         onDraftChange={setDraft}
         onApplyTemplate={applyTemplateToDraft}
+        userTemplates={userTemplates}
+        isEditingTemplate={editingTemplate !== null}
+        onApplyUserTemplate={applyUserTemplate}
+        onEditUserTemplate={editUserTemplate}
+        onDeleteUserTemplate={(id) => void deleteUserTemplate(id)}
+        onSaveAsTemplate={() => setTemplateSaveOpen(true)}
+        onGenerateWebhookSecret={() => void generateWebhookSecret()}
         onSave={() => void saveAutomation()}
+      />
+
+      <AutomationTemplateSaveDialog
+        open={templateSaveOpen}
+        isEditing={editingTemplate !== null}
+        initialLabel={editingTemplate?.label ?? draft.name}
+        initialDescription={editingTemplate?.description ?? ''}
+        onOpenChange={setTemplateSaveOpen}
+        onSave={(label, description) => void handleSaveTemplate(label, description)}
       />
 
       <Dialog
@@ -1918,15 +2223,20 @@ export default function AutomationsPage(): React.JSX.Element {
             <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
               <div className="break-all font-medium text-foreground">{deleteTarget.name}</div>
               <div className="mt-1 text-muted-foreground">
-                {deleteTarget.workspaceMode === 'new_per_run'
+                {deleteTarget.workspaceMode === 'orchestrator'
                   ? translate(
-                      'auto.components.automations.AutomationsPage.cd8397cc32',
-                      'New workspace each run'
+                      'auto.components.automations.AutomationsPage.orchestrator_location',
+                      'Orchestrator (no fixed project)'
                     )
-                  : translate(
-                      'auto.components.automations.AutomationsPage.36f71740a7',
-                      'Selected workspace'
-                    )}
+                  : deleteTarget.workspaceMode === 'new_per_run'
+                    ? translate(
+                        'auto.components.automations.AutomationsPage.cd8397cc32',
+                        'New workspace each run'
+                      )
+                    : translate(
+                        'auto.components.automations.AutomationsPage.36f71740a7',
+                        'Selected workspace'
+                      )}
               </div>
             </div>
           ) : null}
@@ -2073,9 +2383,11 @@ export default function AutomationsPage(): React.JSX.Element {
                 sourceHostAvailability: automationSourceHostAvailabilityById.get(automation.id)
               })
               const workspaceLabel =
-                automation.workspaceMode === 'new_per_run'
-                  ? `Create from ${automation.baseBranch ?? automationRepo?.worktreeBaseRef ?? 'project default'}`
-                  : (automationWorktree?.displayName ?? 'Missing workspace')
+                automation.workspaceMode === 'orchestrator'
+                  ? 'Orchestrator'
+                  : automation.workspaceMode === 'new_per_run'
+                    ? `Create from ${automation.baseBranch ?? automationRepo?.worktreeBaseRef ?? 'project default'}`
+                    : (automationWorktree?.displayName ?? 'Missing workspace')
               const usageSummary = summarizeAutomationRunUsage(
                 runs.filter((run) => run.automationId === automation.id)
               )
@@ -2548,12 +2860,18 @@ export default function AutomationsPage(): React.JSX.Element {
                 <AutomationDetail
                   automation={selected}
                   runs={selectedRuns}
-                  projectName={selectedRepo?.displayName ?? 'Unknown project'}
+                  projectName={
+                    selected?.workspaceMode === 'orchestrator'
+                      ? 'Orchestrator'
+                      : (selectedRepo?.displayName ?? 'Unknown project')
+                  }
                   projectDefaultBaseRef={selectedRepo?.worktreeBaseRef ?? null}
                   workspaceName={
-                    selected?.workspaceMode === 'new_per_run'
-                      ? 'New workspace each run'
-                      : (selectedWorktree?.displayName ?? 'Missing workspace')
+                    selected?.workspaceMode === 'orchestrator'
+                      ? 'Managed folder workspace'
+                      : selected?.workspaceMode === 'new_per_run'
+                        ? 'New workspace each run'
+                        : (selectedWorktree?.displayName ?? 'Missing workspace')
                   }
                   hostLabelById={hostLabelById}
                   runNowAvailability={selectedRunNowAvailability}

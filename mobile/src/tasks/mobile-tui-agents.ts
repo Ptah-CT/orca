@@ -11,6 +11,7 @@ export const MOBILE_TUI_AGENT_AUTO_PICK_ORDER = [
   'grok',
   'copilot',
   'opencode',
+  'ante',
   'pi',
   'omp',
   'gemini',
@@ -35,7 +36,8 @@ export const MOBILE_TUI_AGENT_AUTO_PICK_ORDER = [
   'rovo',
   'hermes',
   'devin',
-  'openclaw'
+  'openclaw',
+  'mimo'
 ] as const satisfies readonly TuiAgent[]
 
 export const MOBILE_TUI_AGENT_LABELS: Record<TuiAgent, string> = {
@@ -46,6 +48,7 @@ export const MOBILE_TUI_AGENT_LABELS: Record<TuiAgent, string> = {
   grok: 'Grok',
   copilot: 'GitHub Copilot',
   opencode: 'OpenCode',
+  ante: 'Ante',
   pi: 'Pi',
   omp: 'OMP',
   gemini: 'Gemini',
@@ -70,7 +73,8 @@ export const MOBILE_TUI_AGENT_LABELS: Record<TuiAgent, string> = {
   rovo: 'Rovo Dev',
   hermes: 'Hermes',
   devin: 'Devin',
-  openclaw: 'OpenClaw'
+  openclaw: 'OpenClaw',
+  mimo: 'Mimo'
 }
 
 export const MOBILE_TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
@@ -78,6 +82,7 @@ export const MOBILE_TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>>
   grok: 'x.ai',
   copilot: 'github.com',
   opencode: 'opencode.ai',
+  ante: 'antigma.ai',
   omp: 'omp.sh',
   gemini: 'gemini.google.com',
   antigravity: 'antigravity.google',
@@ -111,6 +116,7 @@ export const MOBILE_TUI_AGENT_LAUNCH_COMMANDS: Record<TuiAgent, string> = {
   grok: 'grok',
   copilot: 'copilot',
   opencode: 'opencode',
+  ante: 'ante',
   pi: 'pi',
   omp: 'omp',
   gemini: 'gemini',
@@ -135,7 +141,8 @@ export const MOBILE_TUI_AGENT_LAUNCH_COMMANDS: Record<TuiAgent, string> = {
   rovo: 'rovo',
   hermes: 'hermes',
   devin: 'devin',
-  openclaw: 'openclaw'
+  openclaw: 'openclaw',
+  mimo: 'mimo'
 }
 
 export function isMobileTuiAgent(value: unknown): value is TuiAgent {

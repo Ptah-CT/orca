@@ -11,6 +11,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   openclaude: 'OpenClaude',
   codex: 'Codex',
   devin: 'Devin',
+  ante: 'Ante',
   autohand: 'Autohand Code',
   opencode: 'OpenCode',
   pi: 'Pi',
@@ -37,7 +38,8 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   hermes: 'Hermes',
   openclaw: 'OpenClaw',
   copilot: 'GitHub Copilot',
-  grok: 'Grok'
+  grok: 'Grok',
+  mimo: 'MiMo'
 }
 
 /** Canonical agent id list derived from the exhaustive display-name record,

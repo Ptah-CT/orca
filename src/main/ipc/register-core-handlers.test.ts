@@ -106,6 +106,10 @@ vi.mock('./onboarding', () => ({
   registerOnboardingHandlers: registerOnboardingHandlersMock
 }))
 
+vi.mock('./matrix', () => ({
+  registerMatrixHandlers: vi.fn()
+}))
+
 vi.mock('./speech', () => ({
   registerSpeechHandlers: registerSpeechHandlersMock
 }))

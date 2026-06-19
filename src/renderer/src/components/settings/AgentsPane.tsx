@@ -1,21 +1,25 @@
 /* eslint-disable max-lines -- Why: the Agents pane keeps catalog rows, default
-   selection, per-agent controls, and runtime location together so settings
-   reconciliation stays visible in one file. */
+   selection, and per-agent controls together so settings reconciliation stays
+   visible in one file. */
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, ExternalLink, RefreshCw, Terminal } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink, Info, RefreshCw, Terminal } from 'lucide-react'
 import type { GlobalSettings, TuiAgent } from '../../../../shared/types'
 import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
+import {
+  buildHermesInstanceAgentEntries,
+  HERMES_INSTANCE_BASE_AGENT
+} from '../../../../shared/hermes-instance-agent'
 import { useDetectedAgents } from '@/hooks/useDetectedAgents'
 import { useAppStore } from '@/store'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { cn } from '@/lib/utils'
 import { AgentAwakeSetting } from './AgentAwakeSetting'
+import { AgentCacheTimerSection } from './AgentCacheTimerSection'
 import {
   getAgentGeneratedTabTitlesDescription,
   getAgentGeneratedTabTitlesTitle
 } from './agent-generated-tab-title-copy'
-import { AgentLocationSetting } from './AgentLocationSetting'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
 import {
   SettingsBadge,
@@ -33,16 +37,21 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/tui-agent-launch-defaults'
+import {
+  applyAgentPermissionMode,
+  resolveAgentPermissionModeSummary,
+  type AgentPermissionMode
+} from '../../../../shared/tui-agent-permissions'
 import { getSettingOwnershipSummary } from './setting-ownership'
 import { translate } from '@/i18n/i18n'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 
 export { getAgentsPaneSearchEntries } from './agents-search'
-
-const EMPTY_WSL_DISTROS: string[] = []
 
 type AgentsPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  /** Deprecated: agent detection now follows the resolved project runtime. */
   wslSupportedPlatform?: boolean
   wslAvailable?: boolean
   wslDistros?: string[]
@@ -101,6 +110,11 @@ type AgentAvailabilityControlProps = {
   label: string
   isEnabled: boolean
   onSetEnabled: (enabled: boolean) => void
+}
+
+type AgentPermissionsSettingProps = {
+  mode: AgentPermissionMode
+  onChange: (mode: Exclude<AgentPermissionMode, 'mixed'>) => void
 }
 
 export function buildAgentAvailabilitySettingsUpdate(
@@ -174,6 +188,76 @@ export function AgentAvailabilityControl({
         }
       ]}
     />
+  )
+}
+
+export function AgentPermissionsSetting({
+  mode,
+  onChange
+}: AgentPermissionsSettingProps): React.JSX.Element {
+  const visibleMode: Exclude<AgentPermissionMode, 'mixed'> = mode === 'manual' ? 'manual' : 'yolo'
+  return (
+    <section className="space-y-3">
+      <SettingsSubsectionHeader
+        title={
+          <span className="flex items-center gap-2">
+            {translate('auto.components.settings.AgentsPane.agentPermissions', 'Agent Permissions')}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={translate(
+                    'auto.components.settings.AgentsPane.agentPermissionsInfo',
+                    'Agent permissions info'
+                  )}
+                  className="grid size-5 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  <Info className="size-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={6}>
+                {translate(
+                  'auto.components.settings.AgentsPane.agentPermissionsTooltip',
+                  "Doesn't apply to agents where you've overridden launch arguments."
+                )}
+              </TooltipContent>
+            </Tooltip>
+          </span>
+        }
+        description={translate(
+          'auto.components.settings.AgentsPane.agentPermissionsDescription',
+          'Choose whether Orca launches agents with fewer permission prompts or with manual checks.'
+        )}
+        action={
+          <SettingsSegmentedControl<AgentPermissionMode>
+            value={visibleMode}
+            onChange={(nextMode) => {
+              if (nextMode !== 'mixed') {
+                onChange(nextMode)
+              }
+            }}
+            ariaLabel={translate(
+              'auto.components.settings.AgentsPane.agentPermissions',
+              'Agent Permissions'
+            )}
+            size="sm"
+            options={[
+              {
+                value: 'yolo',
+                label: translate('auto.components.settings.AgentsPane.agentPermissionsYolo', 'Yolo')
+              },
+              {
+                value: 'manual',
+                label: translate(
+                  'auto.components.settings.AgentsPane.agentPermissionsManual',
+                  'Manual'
+                )
+              }
+            ]}
+          />
+        }
+      />
+    </section>
   )
 }
 
@@ -592,14 +676,7 @@ function DefaultAgentPill({ active, onClick, children }: DefaultAgentPillProps):
   )
 }
 
-export function AgentsPane({
-  settings,
-  updateSettings,
-  wslSupportedPlatform = false,
-  wslAvailable = false,
-  wslDistros = EMPTY_WSL_DISTROS,
-  wslCapabilitiesLoading = false
-}: AgentsPaneProps): React.JSX.Element {
+export function AgentsPane({ settings, updateSettings }: AgentsPaneProps): React.JSX.Element {
   const { detectedIds: detectedList, isRefreshing, refresh } = useDetectedAgents()
   // Why: refresh re-spawns the user's login shell to re-capture PATH
   // (preflight:refreshAgents on the main side). This handles the
@@ -613,14 +690,42 @@ export function AgentsPane({
   )
 
   const defaultAgent = settings.defaultTuiAgent
+  // Why (issue #12): configured Hermes instances surface here as default-able
+  // rows (the same entries the new-workspace picker shows), so an instance can
+  // be the launch default — pinned via defaultHermesInstanceId alongside the
+  // base 'hermes' agent.
+  const hermesInstanceEntries = useMemo(
+    () => buildHermesInstanceAgentEntries(settings.hermesInstances ?? []),
+    [settings.hermesInstances]
+  )
+  const defaultHermesInstanceId = settings.defaultHermesInstanceId ?? null
+  const activeDefaultHermesInstanceId =
+    defaultAgent === HERMES_INSTANCE_BASE_AGENT &&
+    defaultHermesInstanceId &&
+    hermesInstanceEntries.some((entry) => entry.instanceId === defaultHermesInstanceId)
+      ? defaultHermesInstanceId
+      : null
   const agentOwnership = getSettingOwnershipSummary('agentLaunchDefaults')
   const cmdOverrides = settings.agentCmdOverrides ?? {}
   const agentDefaultArgs = settings.agentDefaultArgs ?? {}
   const agentDefaultEnv = settings.agentDefaultEnv ?? {}
+  const agentPermissionMode = resolveAgentPermissionModeSummary({
+    agentDefaultArgs,
+    agentDefaultEnv
+  })
   const disabledAgents = normalizeDisabledTuiAgents(settings.disabledTuiAgents)
 
   const setDefault = (id: TuiAgent | 'blank' | null): void => {
-    updateSettings({ defaultTuiAgent: id })
+    // Why (issue #12): picking any base agent (incl. the generic Hermes) clears
+    // a pinned instance so it does not silently override the new choice.
+    updateSettings({ defaultTuiAgent: id, defaultHermesInstanceId: null })
+  }
+
+  const setDefaultHermesInstance = (instanceId: string): void => {
+    updateSettings({
+      defaultTuiAgent: HERMES_INSTANCE_BASE_AGENT,
+      defaultHermesInstanceId: instanceId
+    })
   }
 
   const setAgentEnabled = (id: TuiAgent, enabled: boolean): void => {
@@ -661,6 +766,16 @@ export function AgentsPane({
     })
   }
 
+  const saveAgentPermissionMode = (mode: Exclude<AgentPermissionMode, 'mixed'>): void => {
+    updateSettings(
+      applyAgentPermissionMode({
+        mode,
+        agentDefaultArgs,
+        agentDefaultEnv
+      })
+    )
+  }
+
   // Why: null means detection is in flight, not "all agents are installed".
   // Showing the full catalog here makes the default-agent picker flash invalid
   // options while switching between Windows and WSL detection contexts.
@@ -676,24 +791,18 @@ export function AgentsPane({
   // Why: 'blank' is an explicit no-agent preference, not an auto fallback,
   // so the Auto pill should only light up when the default is null OR when a
   // selected agent id is no longer detected on PATH.
+  // Why (issue #12): a pinned instance is the explicit default even when the base
+  // `hermes` is not on PATH (its wrapper lives at a custom cliPath), so it must
+  // win over the Auto fallback.
   const isAutoDefault =
-    defaultAgent === null ||
-    (defaultAgent !== 'blank' &&
-      (!detectedIds?.has(defaultAgent) || !isTuiAgentEnabled(defaultAgent, disabledAgents)))
+    !activeDefaultHermesInstanceId &&
+    (defaultAgent === null ||
+      (defaultAgent !== 'blank' &&
+        (!detectedIds?.has(defaultAgent) || !isTuiAgentEnabled(defaultAgent, disabledAgents))))
   const isBlankDefault = defaultAgent === 'blank'
 
   return (
     <div className="space-y-8">
-      <AgentLocationSetting
-        settings={settings}
-        updateSettings={updateSettings}
-        refresh={refresh}
-        wslSupportedPlatform={wslSupportedPlatform}
-        wslAvailable={wslAvailable}
-        wslDistros={wslDistros}
-        wslCapabilitiesLoading={wslCapabilitiesLoading}
-      />
-
       <section className="space-y-4">
         <SettingsSubsectionHeader
           title={translate('auto.components.settings.AgentsPane.385212c7a1', 'Default Agent')}
@@ -720,7 +829,11 @@ export function AgentsPane({
           </DefaultAgentPill>
 
           {enabledDetectedAgents.map((agent) => {
-            const isActive = defaultAgent === agent.id
+            // Why (issue #12): the generic Hermes pill is the default only when no
+            // instance is pinned; a pinned instance lights its own pill instead.
+            const isActive =
+              defaultAgent === agent.id &&
+              (agent.id !== HERMES_INSTANCE_BASE_AGENT || !activeDefaultHermesInstanceId)
             return (
               <DefaultAgentPill
                 key={agent.id}
@@ -733,6 +846,30 @@ export function AgentsPane({
               </DefaultAgentPill>
             )
           })}
+
+          {/* Why (issue #12): configured Hermes instances are default-able here,
+              not just in the new-workspace picker. Shown regardless of base-agent
+              detection because an instance may launch via its own cliPath. */}
+          {hermesInstanceEntries.map((entry) => {
+            const isActive = activeDefaultHermesInstanceId === entry.instanceId
+            return (
+              <DefaultAgentPill
+                key={entry.selectionId}
+                active={isActive}
+                onClick={() => setDefaultHermesInstance(entry.instanceId)}
+              >
+                <AgentIcon agent={HERMES_INSTANCE_BASE_AGENT} size={14} />
+                {translate(
+                  'auto.components.settings.AgentsPane.hermesInstancePill',
+                  'Hermes — {{value0}}',
+                  {
+                    value0: entry.label
+                  }
+                )}
+                {isActive && <Check className="size-3.5" />}
+              </DefaultAgentPill>
+            )
+          })}
         </div>
       </section>
 
@@ -741,6 +878,10 @@ export function AgentsPane({
       <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
 
       <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
+
+      <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />
+
+      <AgentPermissionsSetting mode={agentPermissionMode} onChange={saveAgentPermissionMode} />
 
       {detectedAgents.length > 0 && (
         <section className="space-y-3">

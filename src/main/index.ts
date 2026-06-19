@@ -33,6 +33,9 @@ import { initOnboardingCohortClassifier } from './telemetry/onboarding-cohort-cl
 import { resolveConsent } from './telemetry/consent'
 import { triggerStartupNotificationRegistration } from './ipc/notifications'
 import { OrcaRuntimeService } from './runtime/orca-runtime'
+import { startMatrixInboundRouter } from './matrix/inbound-router'
+import { forwardAgentStatusToMatrix } from './matrix/system-message-forwarder'
+import { registerSpeakingHandle } from './matrix/session-label-source'
 import { OrcaRuntimeRpcServer } from './runtime/runtime-rpc'
 import { awaitRuntimeFileWatcherUnsubscribes } from './runtime/orca-runtime-files'
 import { clearRuntimeMetadataIfOwned } from './runtime/runtime-metadata'
@@ -92,6 +95,8 @@ import { ClaudeRuntimeAuthService } from './claude-accounts/runtime-auth-service
 import { StarNagService } from './star-nag/service'
 import { agentHookServer } from './agent-hooks/server'
 import { maybeAutoRenameBranchOnFirstWork } from './agent-hooks/first-work-branch-rename'
+import { renameWorktreeFolderOnFirstWork } from './agent-hooks/first-work-folder-rename'
+import { moveWorktree } from './git/worktree'
 import { getRepoIdFromWorktreeId } from '../shared/worktree-id'
 import { parseWorkspaceKey } from '../shared/workspace-scope'
 import { setMigrationUnsupportedPtyListener } from './agent-hooks/migration-unsupported-pty-state'
@@ -110,6 +115,16 @@ import { initializeBrowserSessionsForApp } from './browser/browser-session-start
 import { setUnreadDockBadgeCount } from './dock/unread-badge'
 import { AutomationService } from './automations/service'
 import { createHeadlessAutomationOutputSnapshotBuffer } from './automations/headless-dispatch'
+import { composeAutomationDispatchPrompt } from '../shared/automation-webhook'
+import { resolveOrchestratorWorkingDir } from '../shared/automation-orchestrator'
+import { applyHermesInstanceSettings } from './hermes/active-home'
+import { WebhookServer } from './webhooks/webhook-server'
+import { generateWebhookSecret } from './webhooks/webhook-secret'
+import { getDefaultWebhookServerSettings } from '../shared/constants'
+import {
+  buildHeadlessAutomationWorkspaceName,
+  buildHeadlessAutomationWorktreeCreateArgs
+} from './automations/headless-workspace-create'
 import { AgentAwakeService } from './agent-awake-service'
 import {
   getCrashBreadcrumbSnapshot,
@@ -141,6 +156,7 @@ import {
 import type { AgentStatusState } from '../shared/agent-status-types'
 import { KeybindingService } from './keybindings/keybinding-service'
 import { applyElectronProxySettings } from './network/proxy-settings'
+import { preserveAgentAuthBeforeRestart } from './agent-auth-restart-preservation'
 
 let mainWindow: BrowserWindow | null = null
 /** Whether a manual app.quit() (Cmd+Q, etc.) is in progress. Shared with the
@@ -160,15 +176,6 @@ let runtime: OrcaRuntimeService | null = null
 let rateLimits: RateLimitService | null = null
 let runtimeRpc: OrcaRuntimeRpcServer | null = null
 
-function buildHeadlessAutomationWorkspaceName(runTitle: string, scheduledFor: number): string {
-  const slug = runTitle
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40)
-  const stamp = new Date(scheduledFor).toISOString().replace(/[-:]/g, '').slice(0, 13)
-  return `auto-${slug || 'run'}-${stamp}`
-}
 let starNag: StarNagService | null = null
 let agentAwakeService: AgentAwakeService | null = null
 let crashReports: CrashReportStore | null = null
@@ -176,6 +183,9 @@ let unsubscribeAgentAwakeStatusChanges: (() => void) | null = null
 let watcherShutdownPromise: Promise<void> | null = null
 let watcherShutdownDone = false
 let automations: AutomationService | null = null
+let webhookServer: WebhookServer | null = null
+let unsubscribeWebhookSettings: (() => void) | null = null
+let unsubscribeHermesInstanceSettings: (() => void) | null = null
 let keybindings: KeybindingService | null = null
 let expectedRendererReload: { webContentsId: number; until: number } | null = null
 let firstWindowStartupServicesReady: Promise<void> = Promise.resolve()
@@ -190,6 +200,12 @@ const appImageCliRedirect = maybeRedirectAppImageCliLaunch({
 if (appImageCliRedirect.redirected) {
   app.exit(appImageCliRedirect.status)
 }
+
+// Kill switch for the first-work on-disk folder rename. The renderer reconciles a
+// worktree id change via migrateWorktreeIdentity + a rename-aware worktrees:changed
+// handler, so an old->new id change is no longer mistaken for a deletion. Flip off
+// to disable the on-disk move (branch + display rename still happen) if needed.
+const ENABLE_FIRST_WORK_FOLDER_RENAME = false
 
 // Why: the store/runtime singletons live here in index.ts; injecting them keeps
 // the rename orchestrator free of module-level state and unit-testable.
@@ -267,6 +283,19 @@ function maybeAutoRenameBranchOnFirstWorkFromHook(event: {
           firstAgentMessageRenameError: null
         })
       },
+      renameWorktreeFolder: ENABLE_FIRST_WORK_FOLDER_RENAME
+        ? (worktreeId, newLeaf) =>
+            renameWorktreeFolderOnFirstWork(worktreeId, newLeaf, {
+              getRepo: (repoId) => currentStore.getRepo(repoId),
+              getSettings: () => currentStore.getSettings(),
+              migrateWorktreeIdentity: (oldId, newId) =>
+                currentStore.migrateWorktreeIdentity(oldId, newId),
+              notifyWorktreeRenamed: (repoId, oldId, newId) =>
+                currentRuntime.notifyWorktreeFolderRenamed(repoId, oldId, newId),
+              pathExists: async (candidate) => existsSync(candidate),
+              moveWorktree
+            })
+        : undefined,
       setRenameError: (worktreeId, error) => {
         // Skip the write + renderer push when nothing changes — benign skips
         // clear the error on every settled worktree, most of which never had one.
@@ -683,7 +712,7 @@ function openMainWindow(): BrowserWindow {
     automations,
     {
       prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
-      prepareForClaudeLaunch: () => claudeRuntimeAuth!.prepareForClaudeLaunch()
+      prepareForClaudeLaunch: (target) => claudeRuntimeAuth!.prepareForClaudeLaunch(target)
     },
     agentAwakeService ?? undefined,
     crashReports ?? undefined,
@@ -691,9 +720,9 @@ function openMainWindow(): BrowserWindow {
     {
       getAdditionalAiVaultCodexHomePaths: () =>
         codexRuntimeHome ? [codexRuntimeHome.getHostRuntimeHomePath()] : [],
-      onBeforeRelaunch: () => {
+      onBeforeRelaunch: async () => {
         isQuitting = true
-        store?.flush()
+        await preserveAgentAuthBeforeRestart({ codexRuntimeHome, claudeRuntimeAuth, store })
       }
     }
   )
@@ -712,7 +741,9 @@ function openMainWindow(): BrowserWindow {
           markExpectedRendererReload(webContentsId)
         }
         recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
-      }
+      },
+      onBeforeUpdateQuit: () =>
+        preserveAgentAuthBeforeRestart({ codexRuntimeHome, claudeRuntimeAuth, store })
     }
   )
   rateLimits.attach(window)
@@ -761,6 +792,14 @@ function openMainWindow(): BrowserWindow {
         return
       }
       maybeAutoRenameBranchOnFirstWorkFromHook({ paneKey, tabId, worktreeId, payload, isReplay })
+      // Why here too: Claude/Codex report status via the agent-hooks HTTP path
+      // (this listener), not the OSC terminal path, so the Matrix system-message
+      // forwarder must fire here or it never runs for those agents. Skip replays
+      // (status restored on startup, not a live transition); the forwarder's
+      // per-session dedupe prevents a double-send if an agent also emits OSC status.
+      if (!isReplay && store) {
+        forwardAgentStatusToMatrix(store.getSettings(), { paneKey, payload })
+      }
       const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
       const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
       mainWindow?.webContents.send('agentStatus:set', {
@@ -1314,9 +1353,30 @@ app.whenReady().then(async () => {
     onPtyStopped: clearProviderPtyState,
     onTerminalAgentStatus: (event) => {
       agentHookServer.ingestTerminalStatus(event)
-    }
+      if (store) {
+        const settings = store.getSettings()
+        // Mint the session's speaking Matrix handle from its worktree/repo
+        // display name — regardless of the granular forward flags, so the name is
+        // ready for inbound @handle lookups too — but only when Matrix is enabled
+        // (the handle is unused otherwise), and only once per session (cached), to
+        // keep registry I/O off the hot path for non-Matrix users.
+        if (settings.matrixEnabled) {
+          registerSpeakingHandle(store, event.paneKey, event.worktreeId)
+        }
+        // Opt-in: mirror agent-status transitions into the Matrix room, tagged
+        // with the session handle. The forwarder no-ops unless the user enabled it.
+        forwardAgentStatusToMatrix(settings, event)
+      }
+    },
+    // Why: hook-reported agent status is the same source the desktop sidebar
+    // reads. worktree.ps pulls it at query time so mobile shows the same agents.
+    getAgentStatusSnapshot: () => agentHookServer.getStatusSnapshot()
   })
   runtime = runtimeService
+  // Wire the Matrix adapter's inbound router so room messages addressed to a
+  // session (@<handle>) are delivered into that agent's terminal. The matrix
+  // service only emits while connected, so subscribing once here is safe.
+  startMatrixInboundRouter(runtimeService)
   automations = new AutomationService(store, {
     claudeUsage,
     codexUsage,
@@ -1330,18 +1390,50 @@ app.whenReady().then(async () => {
           let terminalSessionId: string | null = null
           let workspaceId: string
           let workspaceDisplayName: string | null = null
+          // Why: webhook-triggered runs append the request body to the prompt;
+          // keep this in sync with the renderer dispatch path.
+          const dispatchPrompt = composeAutomationDispatchPrompt(automation, run)
 
-          if (automation.workspaceMode === 'new_per_run') {
+          if (automation.workspaceMode === 'orchestrator') {
+            // Why (issue #15): project + branch are empty; run the agent in a
+            // managed folder workspace over the orchestrator working directory.
+            const folderRepo = await runtimeService.ensureOrchestratorFolderRepo(target.cwd)
             const created = await runtimeService.createManagedWorktree({
-              repoSelector: target.repo.id,
+              repoSelector: folderRepo.id,
               name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
-              baseBranch: automation.baseBranch ?? undefined,
-              setupDecision: 'inherit',
+              // Why: folder repos have no branch/setup; skip the setup runner.
+              setupDecision: 'skip',
               activate: false,
               createdWithAgent: automation.agentId,
               startupAgent: automation.agentId,
-              startupPrompt: automation.prompt,
+              startupAgentConfig: automation.agentConfig,
+              startupPrompt: dispatchPrompt,
               telemetrySource: 'unknown'
+            })
+            terminalHandle = created.startupTerminal?.handle ?? ''
+            terminalSessionId = created.startupTerminal?.tabId ?? null
+            workspaceId = created.worktree.id
+            workspaceDisplayName = created.worktree.displayName ?? null
+            if (!terminalHandle) {
+              throw new Error(
+                created.warning ||
+                  'Orchestrator workspace was created, but no agent terminal started.'
+              )
+            }
+          } else if (automation.workspaceMode === 'new_per_run') {
+            if (!('repo' in target)) {
+              throw new Error('Automation run target is no longer available.')
+            }
+            const created = await runtimeService.createManagedWorktree({
+              ...buildHeadlessAutomationWorktreeCreateArgs({
+                automation,
+                run,
+                repo: target.repo
+              }),
+              // Why (#7/#15): per-automation agent config + the webhook/orchestrator
+              // dispatch prompt override the helper's plain `automation.prompt`.
+              startupAgentConfig: automation.agentConfig,
+              startupPrompt: dispatchPrompt
             })
             terminalHandle = created.startupTerminal?.handle ?? ''
             terminalSessionId = created.startupTerminal?.tabId ?? null
@@ -1361,8 +1453,9 @@ app.whenReady().then(async () => {
               `id:${automation.workspaceId}`,
               {
                 agent: automation.agentId,
-                prompt: automation.prompt,
-                title: run.title
+                prompt: dispatchPrompt,
+                title: run.title,
+                agentConfig: automation.agentConfig
               }
             )
             terminalHandle = terminal.handle
@@ -1407,13 +1500,55 @@ app.whenReady().then(async () => {
       : undefined
   })
   runtimeService.setAutomationService(automations)
+  // Why: inbound-webhook listener (issue #2). The bind interface/port live in
+  // settings; apply() starts/stops/rebinds to match, and the settings
+  // subscription keeps it in sync when the user changes the config live.
+  const automationsService = automations
+  webhookServer = new WebhookServer({
+    getAutomation: (id) => store!.listAutomations().find((entry) => entry.id === id),
+    triggerWebhook: (id, delivery) => automationsService.triggerWebhook(id, delivery)
+  })
+  void webhookServer.apply(store!.getSettings().webhookServer ?? getDefaultWebhookServerSettings())
+  unsubscribeWebhookSettings?.()
+  unsubscribeWebhookSettings = store!.onSettingsChanged((updates) => {
+    if ('webhookServer' in updates) {
+      void webhookServer?.apply(
+        store!.getSettings().webhookServer ?? getDefaultWebhookServerSettings()
+      )
+    }
+  })
+  // Why: the active Hermes instance (issue #4) drives a process-wide effective
+  // HERMES_HOME used by the status hook, session scanner, and automations. Apply
+  // it at startup and keep it in sync when the user switches instances live.
+  applyHermesInstanceSettings(store!.getSettings())
+  unsubscribeHermesInstanceSettings?.()
+  unsubscribeHermesInstanceSettings = store!.onSettingsChanged((updates) => {
+    if ('hermesInstances' in updates || 'activeHermesInstanceId' in updates) {
+      applyHermesInstanceSettings(store!.getSettings())
+    }
+  })
+  ipcMain.handle('automations:webhookEndpoint', () => webhookServer?.getEndpoint() ?? null)
+  ipcMain.handle('automations:generateWebhookSecret', () => generateWebhookSecret())
+  // Why (issue #15): the renderer dispatch path needs the managed folder repo
+  // that hosts orchestrator runs. Provision it here (mkdir + idempotent add) so
+  // both the renderer and headless dispatchers share one provisioning path.
+  ipcMain.handle('automations:ensureOrchestratorRepo', async () => {
+    const settings = store!.getSettings()
+    const repo = await runtimeService.ensureOrchestratorFolderRepo(
+      resolveOrchestratorWorkingDir({
+        orchestratorWorkingDir: settings.orchestratorWorkingDir,
+        workspaceDir: settings.workspaceDir
+      })
+    )
+    return { repoId: repo.id }
+  })
   runtimeService.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   runtimeService.setCommitMessageAgentEnvironmentResolvers({
     // Why: local Codex hooks and auth now live in Orca's managed runtime home
     // even for the system-default path, so every Orca-launched Codex process
     // must resolve CODEX_HOME through the runtime-home service.
     prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
-    prepareForClaudeLaunch: () => claudeRuntimeAuth!.prepareForClaudeLaunch()
+    prepareForClaudeLaunch: (target) => claudeRuntimeAuth!.prepareForClaudeLaunch(target)
   })
   starNag = new StarNagService(store, stats)
   starNag.start()
@@ -1655,6 +1790,11 @@ app.on('will-quit', (e) => {
   // agent_start events with no matching stops.
   starNag?.stop()
   automations?.stop()
+  unsubscribeWebhookSettings?.()
+  unsubscribeWebhookSettings = null
+  unsubscribeHermesInstanceSettings?.()
+  unsubscribeHermesInstanceSettings = null
+  webhookServer?.stop()
   setUnreadDockBadgeCount(0)
   agentHookServer.stop()
   stats?.flush()

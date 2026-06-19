@@ -90,6 +90,37 @@ describe('AutomationService', () => {
     )
   })
 
+  it('does not dispatch a due automation whose schedule trigger is disabled', async () => {
+    vi.setSystemTime(new Date('2026-05-13T08:59:00'))
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    store.createAutomation({
+      name: 'Paused schedule',
+      prompt: 'Check the repo',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'wt1',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-05-12T00:00:00').getTime(),
+      scheduleEnabled: false
+    })
+
+    vi.setSystemTime(new Date('2026-05-13T09:01:00'))
+    const send = vi.fn()
+    const service = new AutomationService(store, { tickMs: 60_000 })
+    service.setWebContents({ isDestroyed: () => false, send } as never)
+
+    service.start()
+    service.setRendererReady()
+    // Give the evaluator a tick; a disabled schedule must produce no dispatch.
+    await vi.advanceTimersByTimeAsync(120_000)
+    service.stop()
+
+    expect(send).not.toHaveBeenCalledWith('automations:dispatchRequested', expect.any(Object))
+  })
+
   it('returns the persisted status for manual runs after dispatch is requested', async () => {
     vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
     const store = await createStore()
@@ -123,6 +154,142 @@ describe('AutomationService', () => {
         run: expect.objectContaining({ id: run.id, status: 'dispatching' })
       })
     )
+  })
+
+  it('dispatches a webhook-triggered run carrying the delivery body', async () => {
+    vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'MR review',
+      prompt: 'Review the merge request',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'wt1',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-05-14T00:00:00Z').getTime(),
+      webhook: { enabled: true, secretMode: 'none', secret: null }
+    })
+    const send = vi.fn()
+    const service = new AutomationService(store, { tickMs: 60_000 })
+    service.setWebContents({ isDestroyed: () => false, send } as never)
+    service.setRendererReady()
+
+    const run = await service.triggerWebhook(automation.id, {
+      body: '{"object_kind":"merge_request"}',
+      contentType: 'application/json',
+      truncated: false,
+      receivedAt: 1
+    })
+
+    expect(run.trigger).toBe('webhook')
+    expect(run.webhookDelivery?.body).toBe('{"object_kind":"merge_request"}')
+    expect(send).toHaveBeenCalledWith(
+      'automations:dispatchRequested',
+      expect.objectContaining({
+        run: expect.objectContaining({ id: run.id })
+      })
+    )
+  })
+
+  it('rejects a webhook trigger when the automation has no webhook enabled', async () => {
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'No webhook',
+      prompt: 'x',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'wt1',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-05-14T00:00:00Z').getTime()
+    })
+    const service = new AutomationService(store, { tickMs: 60_000 })
+    await expect(
+      service.triggerWebhook(automation.id, {
+        body: '{}',
+        contentType: null,
+        truncated: false,
+        receivedAt: 1
+      })
+    ).rejects.toThrow(/not enabled/i)
+  })
+
+  it('routes a work item to an orchestrator automation and appends its delivery', async () => {
+    vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
+    const store = await createStore()
+    const automation = store.createAutomation({
+      name: 'GitLab Auto-Start Orchestrator',
+      prompt: 'Pick up the routed work item',
+      agentId: 'claude',
+      // Orchestrator automations keep the project empty and resolve at runtime.
+      projectId: '',
+      workspaceMode: 'orchestrator',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: new Date('2026-05-14T00:00:00Z').getTime(),
+      enabled: true,
+      scheduleEnabled: false
+    })
+    const send = vi.fn()
+    const service = new AutomationService(store, { tickMs: 60_000 })
+    service.setWebContents({ isDestroyed: () => false, send } as never)
+    service.setRendererReady()
+
+    const run = await service.triggerForWorkItem(automation.id, {
+      body: 'Issue #42: Fix the thing\nURL: http://gl/issues/42',
+      contentType: 'text/markdown',
+      truncated: false,
+      receivedAt: 1
+    })
+
+    expect(run.trigger).toBe('webhook')
+    expect(run.webhookDelivery?.body).toContain('Issue #42')
+    expect(send).toHaveBeenCalledWith(
+      'automations:dispatchRequested',
+      expect.objectContaining({ run: expect.objectContaining({ id: run.id }) })
+    )
+  })
+
+  it('find-or-creates the auto-start orchestrator automation idempotently', async () => {
+    const store = await createStore()
+    const first = store.ensureOrchestratorAutostartAutomation()
+    const second = store.ensureOrchestratorAutostartAutomation()
+
+    expect(first.workspaceMode).toBe('orchestrator')
+    expect(first.scheduleEnabled).toBe(false)
+    expect(second.id).toBe(first.id)
+    expect(store.listAutomations().filter((a) => a.workspaceMode === 'orchestrator')).toHaveLength(
+      1
+    )
+  })
+
+  it('rejects routing a work item to a non-orchestrator automation', async () => {
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'New per run',
+      prompt: 'x',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'new_per_run',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-05-14T00:00:00Z').getTime()
+    })
+    const service = new AutomationService(store, { tickMs: 60_000 })
+    await expect(
+      service.triggerForWorkItem(automation.id, {
+        body: '{}',
+        contentType: null,
+        truncated: false,
+        receivedAt: 1
+      })
+    ).rejects.toThrow(/orchestrator/i)
   })
 
   it('skips dispatch when the selected project host setup is gone', async () => {

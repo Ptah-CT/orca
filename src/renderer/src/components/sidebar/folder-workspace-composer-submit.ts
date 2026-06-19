@@ -9,7 +9,10 @@ import { buildAgentStartupPlan } from '@/lib/tui-agent-startup'
 import { tuiAgentToAgentKind } from '@/lib/telemetry'
 import { activateAndRevealFolderWorkspace } from '@/lib/worktree-activation'
 import { isWorkItemLookupText } from '@/lib/work-item-lookup-text'
+import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import type { FolderWorkspace, ProjectGroup, TuiAgent } from '../../../../shared/types'
+import { isWslUncPath } from '../../../../shared/wsl-paths'
+import type { LaunchSource } from '../../../../shared/telemetry-events'
 import {
   getLinkedItemDisplayName,
   toFolderWorkspaceLinkedTask
@@ -18,8 +21,10 @@ import {
 type FolderWorkspaceCreateInput = {
   projectGroupId: string
   name: string
+  connectionId?: string | null
   linkedTask: FolderWorkspace['linkedTask']
   createdWithAgent?: TuiAgent
+  createdWithHermesInstanceId?: string | null
   pendingFirstAgentMessageRename?: boolean
 }
 
@@ -32,9 +37,28 @@ type SubmitFolderWorkspaceCreateParams = {
   quickAgent: TuiAgent | null
   autoRenameBranchFromWork: boolean | undefined
   agentCmdOverrides: Record<string, string> | undefined
+  agentArgs?: string | null
+  agentEnv?: Record<string, string>
+  /** Issue #9: when the picked agent is a Hermes instance, the instance id to
+   *  persist and the SSH connection that (decision A) forces the workspace host
+   *  (null = local). */
+  createdWithHermesInstanceId?: string | null
+  hermesInstanceConnectionId?: string | null
   isRemote?: boolean
+  launchSource?: LaunchSource
+  runtimeEnvironmentId?: string | null
   createFolderWorkspace: (input: FolderWorkspaceCreateInput) => Promise<FolderWorkspace | null>
   onOpenChange: (open: boolean) => void
+}
+
+export function getFolderWorkspaceAgentLaunchPlatform(
+  projectGroup: Pick<ProjectGroup, 'connectionId' | 'parentPath'>
+): NodeJS.Platform {
+  const parentPath = projectGroup.parentPath?.trim() ?? ''
+  if (projectGroup.connectionId) {
+    return isWindowsAbsolutePathLike(parentPath) ? 'win32' : 'linux'
+  }
+  return parentPath && isWslUncPath(parentPath) ? 'linux' : CLIENT_PLATFORM
 }
 
 export async function submitFolderWorkspaceCreate({
@@ -46,10 +70,16 @@ export async function submitFolderWorkspaceCreate({
   quickAgent,
   autoRenameBranchFromWork,
   agentCmdOverrides,
+  agentArgs,
+  agentEnv,
+  createdWithHermesInstanceId,
+  hermesInstanceConnectionId,
   isRemote,
+  launchSource = 'sidebar',
+  runtimeEnvironmentId = null,
   createFolderWorkspace,
   onOpenChange
-}: SubmitFolderWorkspaceCreateParams): Promise<void> {
+}: SubmitFolderWorkspaceCreateParams): Promise<boolean> {
   const linkedName = linkedWorkItem ? getLinkedItemDisplayName(linkedWorkItem) : null
   const nameIsAutoManaged = !name.trim() || name === lastAutoName || isWorkItemLookupText(name)
   const workspaceName =
@@ -82,12 +112,20 @@ export async function submitFolderWorkspaceCreate({
   const workspace = await createFolderWorkspace({
     projectGroupId: projectGroup.id,
     name: workspaceName,
+    // Why: SSH folder groups must keep their target provenance even when the
+    // focused runtime is local or another host. Issue #9 / decision A: a Hermes
+    // instance's connection (when set) wins so the launch runs on that host.
+    connectionId:
+      createdWithHermesInstanceId && hermesInstanceConnectionId !== undefined
+        ? (hermesInstanceConnectionId ?? projectGroup.connectionId ?? null)
+        : (projectGroup.connectionId ?? null),
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
+    ...(createdWithHermesInstanceId ? { createdWithHermesInstanceId } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!workspace) {
-    return
+    return false
   }
 
   const startupPlan = quickAgent
@@ -95,7 +133,9 @@ export async function submitFolderWorkspaceCreate({
         agent: quickAgent,
         prompt: startupPrompt,
         cmdOverrides: agentCmdOverrides ?? {},
-        platform: CLIENT_PLATFORM,
+        agentArgs,
+        agentEnv,
+        platform: getFolderWorkspaceAgentLaunchPlatform(projectGroup),
         allowEmptyPromptLaunch: true
       })
     : null
@@ -104,19 +144,26 @@ export async function submitFolderWorkspaceCreate({
       ? {
           command: startupPlan.launchCommand,
           ...(startupPlan.env ? { env: startupPlan.env } : {}),
+          ...(startupPlan.startupCommandDelivery
+            ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
+            : {}),
           telemetry: {
             agent_kind: tuiAgentToAgentKind(quickAgent),
-            launch_source: 'sidebar' as const,
+            launch_source: launchSource,
             request_kind: 'new' as const
           }
         }
       : undefined
   onOpenChange(false)
   try {
-    activateAndRevealFolderWorkspace(workspace.id, startup ? { startup } : undefined)
+    activateAndRevealFolderWorkspace(workspace.id, {
+      ...(startup ? { startup } : {}),
+      runtimeEnvironmentId
+    })
   } catch (error) {
     // Why: creation already succeeded. Do not leave the completed create modal
     // open if the follow-up reveal/startup path hits a transient issue.
     console.error('Failed to activate folder workspace after create:', error)
   }
+  return true
 }

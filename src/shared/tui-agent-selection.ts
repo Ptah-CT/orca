@@ -11,6 +11,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'grok',
   'copilot',
   'opencode',
+  'ante',
   'pi',
   'omp',
   'gemini',
@@ -35,7 +36,8 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'rovo',
   'hermes',
   'devin',
-  'openclaw'
+  'openclaw',
+  'mimo'
 ] as const satisfies readonly TuiAgent[]
 
 // Why: fresh installs should expose Claude Agent Teams in agent pickers; the
