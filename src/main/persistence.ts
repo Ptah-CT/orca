@@ -43,6 +43,11 @@ import {
   normalizeUserAutomationTemplate
 } from '../shared/automation-user-templates'
 import { normalizeAutomationWebhookConfig } from '../shared/automation-webhook'
+import {
+  buildOrchestratorAutostartAutomationInput,
+  findOrchestratorAutostartAutomation,
+  resolveOrchestratorSeedAgentId
+} from '../shared/orchestrator-autostart'
 import type {
   PersistedState,
   Project,
@@ -4000,6 +4005,24 @@ export class Store {
     this.recordFeatureInteraction('automation-created')
     this.flush()
     return automation
+  }
+
+  /** Find-or-create the orchestrator automation that the GitLab auto-start
+   *  poller routes work items to (issue #19). Runs synchronously in one turn so
+   *  there is no check-then-act gap that could seed duplicates. Idempotent: a
+   *  second call returns the existing seed. */
+  ensureOrchestratorAutostartAutomation(): Automation {
+    const existing = findOrchestratorAutostartAutomation(this.listAutomations())
+    if (existing) {
+      return existing
+    }
+    return this.createAutomation(
+      buildOrchestratorAutostartAutomationInput({
+        agentId: resolveOrchestratorSeedAgentId(this.getSettings().defaultTuiAgent),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        dtstart: Date.now()
+      })
+    )
   }
 
   updateAutomation(id: string, updates: AutomationUpdateInput): Automation {

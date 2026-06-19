@@ -4,6 +4,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import type { Repo } from '../../shared/types'
 import { AutomationService } from './service'
+import { runHeadlessAutomationDispatch } from './headless-dispatch-flow'
 
 const runAutomationPrecheckMock = vi.hoisted(() => vi.fn())
 const testState = { dir: '' }
@@ -208,21 +209,18 @@ describe('AutomationService prechecks', () => {
       headlessDispatcher
     })
     const run = store.createAutomationRun(automation, Date.now(), 'scheduled')
-    const requestHeadlessDispatch = (
-      service as unknown as {
-        requestHeadlessDispatch: (
-          automationArg: typeof automation,
-          runArg: typeof run,
-          targetArg: { ok: true; cwd: string; repo: Repo }
-        ) => Promise<unknown>
-      }
-    ).requestHeadlessDispatch.bind(service)
 
-    await requestHeadlessDispatch(automation, run, {
-      ok: true,
-      cwd: '/repo',
-      repo: store.getRepo('r1')!
-    })
+    await runHeadlessAutomationDispatch(
+      {
+        store,
+        headlessDispatcher,
+        runPrecheck: (automationId, runId) => service.runPrecheck(automationId, runId),
+        markDispatchResult: (result) => service.markDispatchResult(result)
+      },
+      automation,
+      run,
+      { ok: true, cwd: '/repo', repo: store.getRepo('r1')! }
+    )
 
     expect(headlessDispatcher).not.toHaveBeenCalled()
     expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({

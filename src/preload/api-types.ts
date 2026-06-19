@@ -383,6 +383,7 @@ import type {
   AutomationRun,
   AutomationPrecheckResult,
   AutomationUpdateInput,
+  AutomationWebhookDelivery,
   UserAutomationTemplate,
   UserAutomationTemplateInput,
   WebhookServerEndpoint
@@ -2655,6 +2656,11 @@ export type PreloadApi = {
     update: (args: { id: string; updates: AutomationUpdateInput }) => Promise<Automation>
     delete: (args: { id: string }) => Promise<void>
     runNow: (args: { id: string }) => Promise<AutomationRun>
+    ensureOrchestratorAutostart: () => Promise<Automation>
+    triggerForWorkItem: (args: {
+      id: string
+      delivery: AutomationWebhookDelivery
+    }) => Promise<AutomationRun>
     runPrecheck: (args: {
       automationId: string
       runId: string

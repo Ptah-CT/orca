@@ -148,6 +148,7 @@ import type {
   AutomationRun,
   AutomationPrecheckResult,
   AutomationUpdateInput,
+  AutomationWebhookDelivery,
   UserAutomationTemplate,
   UserAutomationTemplateInput,
   WebhookServerEndpoint
@@ -3671,6 +3672,12 @@ const api = {
     delete: (args: { id: string }): Promise<void> => ipcRenderer.invoke('automations:delete', args),
     runNow: (args: { id: string }): Promise<AutomationRun> =>
       ipcRenderer.invoke('automations:runNow', args),
+    ensureOrchestratorAutostart: (): Promise<Automation> =>
+      ipcRenderer.invoke('automations:ensureOrchestratorAutostart'),
+    triggerForWorkItem: (args: {
+      id: string
+      delivery: AutomationWebhookDelivery
+    }): Promise<AutomationRun> => ipcRenderer.invoke('automations:triggerForWorkItem', args),
     runPrecheck: (args: {
       automationId: string
       runId: string

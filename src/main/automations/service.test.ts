@@ -219,6 +219,79 @@ describe('AutomationService', () => {
     ).rejects.toThrow(/not enabled/i)
   })
 
+  it('routes a work item to an orchestrator automation and appends its delivery', async () => {
+    vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
+    const store = await createStore()
+    const automation = store.createAutomation({
+      name: 'GitLab Auto-Start Orchestrator',
+      prompt: 'Pick up the routed work item',
+      agentId: 'claude',
+      // Orchestrator automations keep the project empty and resolve at runtime.
+      projectId: '',
+      workspaceMode: 'orchestrator',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: new Date('2026-05-14T00:00:00Z').getTime(),
+      enabled: true,
+      scheduleEnabled: false
+    })
+    const send = vi.fn()
+    const service = new AutomationService(store, { tickMs: 60_000 })
+    service.setWebContents({ isDestroyed: () => false, send } as never)
+    service.setRendererReady()
+
+    const run = await service.triggerForWorkItem(automation.id, {
+      body: 'Issue #42: Fix the thing\nURL: http://gl/issues/42',
+      contentType: 'text/markdown',
+      truncated: false,
+      receivedAt: 1
+    })
+
+    expect(run.trigger).toBe('webhook')
+    expect(run.webhookDelivery?.body).toContain('Issue #42')
+    expect(send).toHaveBeenCalledWith(
+      'automations:dispatchRequested',
+      expect.objectContaining({ run: expect.objectContaining({ id: run.id }) })
+    )
+  })
+
+  it('find-or-creates the auto-start orchestrator automation idempotently', async () => {
+    const store = await createStore()
+    const first = store.ensureOrchestratorAutostartAutomation()
+    const second = store.ensureOrchestratorAutostartAutomation()
+
+    expect(first.workspaceMode).toBe('orchestrator')
+    expect(first.scheduleEnabled).toBe(false)
+    expect(second.id).toBe(first.id)
+    expect(store.listAutomations().filter((a) => a.workspaceMode === 'orchestrator')).toHaveLength(
+      1
+    )
+  })
+
+  it('rejects routing a work item to a non-orchestrator automation', async () => {
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'New per run',
+      prompt: 'x',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'new_per_run',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-05-14T00:00:00Z').getTime()
+    })
+    const service = new AutomationService(store, { tickMs: 60_000 })
+    await expect(
+      service.triggerForWorkItem(automation.id, {
+        body: '{}',
+        contentType: null,
+        truncated: false,
+        receivedAt: 1
+      })
+    ).rejects.toThrow(/orchestrator/i)
+  })
+
   it('skips dispatch when the selected project host setup is gone', async () => {
     vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
     const store = await createStore()

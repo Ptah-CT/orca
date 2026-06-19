@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { launchWorkItemDirect } from '@/lib/launch-work-item-direct'
+import { routeWorkItemToOrchestrator } from '@/lib/route-work-item-to-orchestrator'
 import { isGitRepoKind } from '../../../shared/repo-kind'
 import type { GitLabWorkItem } from '../../../shared/gitlab-types'
 import { translate } from '@/i18n/i18n'
 
-// Why: this watcher does nothing more than the normal "select an issue and
-// start its processing in Orca" click — it just fires it automatically when a
-// configured GitLab user is the assignee. It reuses the exact existing calls
-// (`window.api.gl.listIssues` for the sync, `launchWorkItemDirect` for the
-// click) so there is no separate headless execution path.
+// Why (issue #19): this watcher polls for assigned GitLab issues
+// (`window.api.gl.listIssues`) and routes each pickup to the orchestrator
+// automation via `routeWorkItemToOrchestrator` — it does NOT create worktrees
+// directly. The orchestrator is the brain in front of Orca: it resolves repo +
+// branch at runtime and owns worktree creation. The poller is just transport.
 
 const MIN_INTERVAL_SECONDS = 20
 // Why: cap launches per tick so a first run with many already-assigned issues
@@ -90,7 +90,13 @@ export function useGitLabAssigneeAutoStart(): void {
       reportedRepoErrorsRef.current.add(repo.id)
       const name = repo.displayName ?? repo.path
       const reason = detail instanceof Error ? detail.message : String(detail)
-      toast.error(translate("auto.hooks.useGitLabAssigneeAutoStart.0292589993", "Auto-start: could not load GitLab issues for \"{{value0}}\" — {{value1}}", { value0: name, value1: reason }))
+      toast.error(
+        translate(
+          'auto.hooks.useGitLabAssigneeAutoStart.0292589993',
+          'Auto-start: could not load GitLab issues for "{{value0}}" — {{value1}}',
+          { value0: name, value1: reason }
+        )
+      )
     }
 
     const tick = async (): Promise<void> => {
@@ -153,30 +159,18 @@ export function useGitLabAssigneeAutoStart(): void {
             // failure never double-creates a workspace for the same issue.
             inFlightRef.current.add(key)
             launched += 1
-            // Why: await each launch so one issue's worktree creation finishes
-            // before the next starts. Concurrent `git worktree add` on the same
-            // repo would race on .git/index.lock; the runningRef guard already
-            // prevents overlapping ticks, so serial launches here are safe.
+            // Why: await each route so the orchestrator dispatch for one issue
+            // completes before the next starts; the runningRef guard already
+            // prevents overlapping ticks. On failure free the dedup slot so the
+            // issue retries next tick.
             try {
-              const ok = await launchWorkItemDirect({
+              const ok = await routeWorkItemToOrchestrator({
                 item: {
                   title: item.title,
                   url: item.url,
-                  type: 'issue',
-                  number: item.number,
-                  repoId: repo.id
+                  number: item.number
                 },
-                repoId: repo.id,
-                launchSource: 'task_page',
-                telemetrySource: 'sidebar',
-                // Why: an unattended pickup must actually run — always submit the
-                // prompt rather than leaving it as a draft for a human to send.
-                promptDelivery: 'submit-after-ready',
-                // No interactive fallback: if Orca needs user input (e.g. a
-                // setup-policy prompt), skip this issue; it retries next tick.
-                openModalFallback: () => {
-                  inFlightRef.current.delete(key)
-                }
+                repoId: repo.id
               })
               if (!ok) {
                 inFlightRef.current.delete(key)

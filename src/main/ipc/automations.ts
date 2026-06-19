@@ -6,6 +6,7 @@ import type {
   AutomationCreateInput,
   AutomationDispatchResult,
   AutomationPrecheckResult,
+  AutomationWebhookDelivery,
   ExternalAutomationCreateInput,
   ExternalAutomationActionInput,
   ExternalAutomationManager,
@@ -68,6 +69,15 @@ export function registerAutomationHandlers(store: Store, service: AutomationServ
   ipcMain.handle(
     'automations:runNow',
     (_event, args: { id: string }): Promise<AutomationRun> => service.runNow(args.id)
+  )
+  ipcMain.handle(
+    'automations:ensureOrchestratorAutostart',
+    (): Automation => store.ensureOrchestratorAutostartAutomation()
+  )
+  ipcMain.handle(
+    'automations:triggerForWorkItem',
+    (_event, args: { id: string; delivery: AutomationWebhookDelivery }): Promise<AutomationRun> =>
+      service.triggerForWorkItem(args.id, args.delivery)
   )
   ipcMain.handle(
     'automations:runPrecheck',
