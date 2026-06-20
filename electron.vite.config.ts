@@ -172,7 +172,7 @@ export default defineConfig({
       // directory cannot reach into app.asar, so pure-JS dependencies used
       // by the daemon must be bundled rather than externalized.
       externalizeDeps: {
-        exclude: ['@xterm/headless', '@xterm/addon-serialize']
+        exclude: ['@xterm/headless', '@xterm/addon-serialize', 'jsonc-parser']
       },
       rollupOptions: {
         input: {
